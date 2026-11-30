@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mostar Heritage Hotel · Admin Operations Portal</title>
+  <meta name="description" content="Production operations portal for Mostar City Heritage Hotel Booking System — arrivals, departures, reservations, suite rates, guests, and audit logs." />
+  <link rel="icon" type="image/svg+xml" href="favicon-admin.svg" />
+  <link rel="alternate icon" href="favicon-admin.svg" />
+  <link rel="stylesheet" href="admin.css" />
+  <script src="admin.js" defer></script>
+</head>
+<body>
+  <div class="admin-layout" id="admin-layout">
+    <!-- Mobile Drawer Backdrop (< 1024px) -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden aria-hidden="true"></div>
+
+    <!-- 260px Fixed / Collapsible Sidebar -->
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="Operations navigation">
+      <div class="sidebar-brand">
+        <div class="brand-identity">
+          <div class="brand-title-row">
+            <span class="status-dot" id="db-status-dot" title="MySQL hotelbookingsystem connected" aria-hidden="true"></span>
+            <strong class="brand-name">Mostar Heritage</strong>
+          </div>
+          <span class="brand-sub">Operations Portal</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Portal views">
+        <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-current="page">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="9" rx="1.5" />
+            <rect x="14" y="3" width="7" height="5" rx="1.5" />
+            <rect x="14" y="12" width="7" height="9" rx="1.5" />
+            <rect x="3" y="16" width="7" height="5" rx="1.5" />
+          </svg>
+          <span class="nav-label">Dashboard</span>
+        </a>
+
+        <a class="nav-link" href="#reservations" data-view="reservations">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" />
+          </svg>
+          <span class="nav-label">Reservations</span>
+          <span class="nav-count tabular" id="nav-reservations-count">0</span>
+        </a>
+
+        <a class="nav-link" href="#suites" data-view="suites">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M3 21h18M5 21V9a7 7 0 0 1 14 0v12" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M9 21v-6a3 3 0 0 1 6 0v6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="nav-label">Suites &amp; Rates</span>
+          <span class="nav-count tabular" id="nav-suites-count">5</span>
+        </a>
+
+        <a class="nav-link" href="#guests" data-view="guests">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="9" cy="7" r="4" />
+            <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" stroke-linecap="round" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0-3-3.85" stroke-linecap="round" />
+          </svg>
+          <span class="nav-label">Guests</span>
+          <span class="nav-count tabular" id="nav-guests-count">0</span>
+        </a>
+
+        <a class="nav-link" href="#logs" data-view="logs">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="12" cy="12" r="9" />
+          </svg>
+          <span class="nav-label">Audit Logs</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-aux">
+        <a class="aux-link" href="index.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>View Guest Sanctuary</span>
+        </a>
+      </div>
+
+      <footer class="sidebar-footer">
+        <div class="admin-profile">
+          <div class="admin-avatar" id="admin-avatar" aria-hidden="true">DP</div>
+          <div class="admin-meta">
+            <strong class="admin-name" id="admin-user-name" title="Dale Pana">Dale Pana</strong>
+            <span class="role-badge" id="admin-user-role">Operations Director</span>
+          </div>
+        </div>
+        <button class="btn-secondary btn-logout" id="admin-logout-btn" type="button" title="Sign out of Admin Operations Portal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Sign Out</span>
+        </button>
+      </footer>
+    </aside>
+
+    <!-- Scrollable Main Workspace -->
+    <div class="admin-main">
+      <!-- Top Operational Bar (< 80px height) -->
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button class="icon-btn desktop-collapse-trigger" id="desktop-collapse-btn" type="button" aria-label="Toggle navigation sidebar" title="Toggle navigation sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round" />
+            </svg>
+          </button>
+          <div class="topbar-titles">
+            <h1 class="topbar-heading" id="view-heading">Operations Overview</h1>
+            <p class="topbar-sub" id="view-subheading">Live front-desk telemetry for Mostar City Heritage Sanctuary</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <span class="server-date-tag tabular" id="server-date-display">2026-11-05</span>
+          <button class="btn-secondary" id="refresh-portal-btn" type="button" aria-label="Refresh portal data">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="hide-xs">Sync</span>
+          </button>
+          <button class="btn-primary" id="topbar-walkin-btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+            </svg>
+            <span>New Walk-In</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Toast / Status Banner -->
+      <div class="portal-toast" id="portal-toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- Main Content Container -->
+      <main class="admin-content" id="admin-content">
+
+        <!-- ==========================================
+             VIEW 1: DASHBOARD (#dashboard)
+             ========================================== -->
+        <section class="admin-view is-active" id="view-dashboard" aria-labelledby="view-heading">
+          <!-- 4-Card KPI Strip -->
+          <div class="kpi-grid" aria-label="Key performance indicators">
+            <article class="kpi-card">
+              <h2 class="kpi-label">Gross Revenue</h2>
+              <p class="kpi-value tabular" id="kpi-revenue">€0.00</p>
+              <p class="kpi-meta" id="kpi-revenue-sub">Cumulative confirmed &amp; checked-in folios</p>
+            </article>
+
+            <article class="kpi-card">
+              <h2 class="kpi-label">Active Bookings</h2>
+              <p class="kpi-value tabular" id="kpi-active">0</p>
+              <p class="kpi-meta" id="kpi-active-sub">Confirmed &amp; in-house guest stays</p>
+            </article>
+
+            <article class="kpi-card">
+              <h2 class="kpi-label">Occupancy Rate</h2>
+              <p class="kpi-value tabular" id="kpi-occupancy">0%</p>
+              <div class="kpi-bar-track" aria-hidden="true">
+                <div class="kpi-bar-fill" id="kpi-occupancy-bar" style="width: 0%"></div>
+              </div>
+              <p class="kpi-meta tabular" id="kpi-occupancy-sub">0 of 5 heritage suites occupied</p>
+            </article>
+
+            <article class="kpi-card">
+              <h2 class="kpi-label">Pending Requests</h2>
+              <p class="kpi-value tabular" id="kpi-pending">0</p>
+              <p class="kpi-meta" id="kpi-pending-sub">Awaiting front-desk confirmation</p>
+            </article>
+          </div>
+
+          <!-- Today's Arrivals & Today's Departures Split Grid -->
+          <div class="ops-split-grid">
+            <section class="ops-panel" aria-labelledby="arrivals-heading">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title" id="arrivals-heading">Today's Arrivals</h2>
+                  <p class="panel-desc">Scheduled check-ins with 1-click key handover</p>
+                </div>
+                <span class="count-tag tabular" id="arrivals-count-badge">0</span>
+              </div>
+              <div class="ops-list" id="today-arrivals-list" aria-live="polite">
+                <!-- Populated by admin.js -->
+              </div>
+            </section>
+
+            <section class="ops-panel" aria-labelledby="departures-heading">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title" id="departures-heading">Today's Departures &amp; In-House</h2>
+                  <p class="panel-desc">Active suites ready for folio settlement &amp; check-out</p>
+                </div>
+                <span class="count-tag tabular" id="departures-count-badge">0</span>
+              </div>
+              <div class="ops-list" id="today-departures-list" aria-live="polite">
+                <!-- Populated by admin.js -->
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             VIEW 2: RESERVATIONS (#reservations)
+             ========================================== -->
+        <section class="admin-view" id="view-reservations" aria-label="Reservations management" hidden>
+          <div class="panel-surface">
+            <div class="reservations-toolbar">
+              <div class="search-wrap">
+                <label class="sr-only" for="res-search-input">Search reservations by reference, guest, email, or suite</label>
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+                </svg>
+                <input
+                  class="form-input search-input"
+                  id="res-search-input"
+                  type="search"
+                  placeholder="Search MST-XXXX, guest, email, or suite..."
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="toolbar-actions">
+                <button class="btn-secondary" id="export-csv-btn" type="button">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Export CSV</span>
+                </button>
+                <button class="btn-primary" id="open-walkin-btn" type="button">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                  </svg>
+                  <span>New Walk-In Reservation</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Status Filters -->
+            <div class="status-filter-bar" id="status-filter-bar" role="tablist" aria-label="Filter reservations by status">
+              <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-status="All">
+                <span>All</span>
+                <span class="filter-count tabular" id="count-status-All">0</span>
+              </button>
+              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Pending">
+                <span>Pending</span>
+                <span class="filter-count tabular" id="count-status-Pending">0</span>
+              </button>
+              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Confirmed">
+                <span>Confirmed</span>
+                <span class="filter-count tabular" id="count-status-Confirmed">0</span>
+              </button>
+              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Checked-In">
+                <span>Checked-In</span>
+                <span class="filter-count tabular" id="count-status-Checked-In">0</span>
+              </button>
+              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Checked-Out">
+                <span>Checked-Out</span>
+                <span class="filter-count tabular" id="count-status-Checked-Out">0</span>
+              </button>
+              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Cancelled">
+                <span>Cancelled</span>
+                <span class="filter-count tabular" id="count-status-Cancelled">0</span>
+              </button>
+            </div>
+
+            <!-- Sortable Reservations Datagrid -->
+            <div class="table-scroll-wrap">
+              <table class="admin-table" id="reservations-table">
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <button class="sort-btn" type="button" data-sort="booking_ref">
+                        <span>Reference</span>
+                        <span class="sort-indicator" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col">
+                      <button class="sort-btn" type="button" data-sort="guest_name">
+                        <span>Guest</span>
+                        <span class="sort-indicator" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col">
+                      <button class="sort-btn" type="button" data-sort="suite_name">
+                        <span>Heritage Suite</span>
+                        <span class="sort-indicator" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col">
+                      <button class="sort-btn is-sorted" type="button" data-sort="check_in">
+                        <span>Check-In / Out</span>
+                        <span class="sort-indicator" aria-hidden="true">↑</span>
+                      </button>
+                    </th>
+                    <th scope="col">
+                      <button class="sort-btn" type="button" data-sort="total_price">
+                        <span>Folio (€)</span>
+                        <span class="sort-indicator" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col">
+                      <button class="sort-btn" type="button" data-sort="status">
+                        <span>Status</span>
+                        <span class="sort-indicator" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col" class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="reservations-tbody">
+                  <!-- Populated by admin.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             VIEW 3: SUITES & RATES (#suites)
+             ========================================== -->
+        <section class="admin-view" id="view-suites" aria-label="Suites and nightly rates" hidden>
+          <div class="suites-toolbar">
+            <div class="suites-toolbar-info">
+              <h2 class="panel-title">Heritage Suites Inventory &amp; Pricing</h2>
+              <p class="panel-desc">Add new suites, adjust nightly rates, or toggle maintenance visibility on the guest portal.</p>
+            </div>
+            <div class="toolbar-actions">
+              <span class="count-tag tabular" id="suites-total-badge">5 suites</span>
+              <button class="btn-primary" id="open-add-suite-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                </svg>
+                <span>Add New Suite</span>
+              </button>
+            </div>
+          </div>
+          <div class="suites-grid" id="suites-grid">
+            <!-- Populated by admin.js for all suites -->
+          </div>
+        </section>
+
+        <!-- ==========================================
+             VIEW 4: GUESTS DIRECTORY (#guests)
+             ========================================== -->
+        <section class="admin-view" id="view-guests" aria-label="Guest directory" hidden>
+          <div class="panel-surface">
+            <div class="reservations-toolbar">
+              <div class="search-wrap">
+                <label class="sr-only" for="guest-search-input">Search guest profiles by name, email, or preferred suite</label>
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+                </svg>
+                <input
+                  class="form-input search-input"
+                  id="guest-search-input"
+                  type="search"
+                  placeholder="Filter guests by name, email, or suite..."
+                  autocomplete="off"
+                />
+              </div>
+              <span class="count-tag tabular" id="guests-total-label">0 guests</span>
+            </div>
+
+            <div class="table-scroll-wrap">
+              <table class="admin-table" id="guests-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Guest Profile</th>
+                    <th scope="col">Preferred Suite</th>
+                    <th scope="col">Stays &amp; Nights</th>
+                    <th scope="col">Cumulative Spend</th>
+                    <th scope="col">Last Check-In</th>
+                    <th scope="col">Latest Status</th>
+                    <th scope="col" class="col-actions">Quick Action</th>
+                  </tr>
+                </thead>
+                <tbody id="guests-tbody">
+                  <!-- Populated by admin.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==========================================
+             VIEW 5: AUDIT LOGS (#logs)
+             ========================================== -->
+        <section class="admin-view" id="view-logs" aria-label="System audit logs" hidden>
+          <div class="panel-surface">
+            <div class="reservations-toolbar">
+              <div class="search-wrap">
+                <label class="sr-only" for="logs-search-input">Filter audit logs by reference code, action, or details</label>
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+                </svg>
+                <input
+                  class="form-input search-input"
+                  id="logs-search-input"
+                  type="search"
+                  placeholder="Filter logs by reference (MST-XXXX), action, or staff note..."
+                  autocomplete="off"
+                />
+              </div>
+              <span class="count-tag tabular" id="logs-total-label">0 events</span>
+            </div>
+
+            <div class="table-scroll-wrap">
+              <table class="admin-table" id="logs-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Operational Details</th>
+                  </tr>
+                </thead>
+                <tbody id="logs-tbody">
+                  <!-- Populated by admin.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MODAL 1: NEW WALK-IN RESERVATION (#walkin-modal)
+       ========================================== -->
+  <div class="overlay-backdrop" id="walkin-modal" role="dialog" aria-modal="true" aria-labelledby="walkin-modal-title" hidden>
+    <div class="modal-dialog">
+      <header class="overlay-header">
+        <div>
+          <h2 class="overlay-title" id="walkin-modal-title">New Walk-In Reservation</h2>
+          <p class="overlay-sub">Register an immediate front-desk or telephone reservation</p>
+        </div>
+        <button class="icon-btn" id="close-walkin-btn" type="button" aria-label="Close walk-in reservation modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </header>
+
+      <form class="overlay-form" id="walkin-form" novalidate>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="walkin-guest-name">Guest Full Name</label>
+            <input class="form-input" id="walkin-guest-name" name="guest_name" type="text" required maxlength="120" placeholder="e.g. Damir Begović" />
+          </div>
+
+          <div class="form-field">
+            <label for="walkin-guest-email">Guest Email</label>
+            <input class="form-input" id="walkin-guest-email" name="guest_email" type="email" required maxlength="160" placeholder="damir.begovic@adriatic.ba" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="walkin-guest-phone">Guest Phone (Optional)</label>
+            <input class="form-input" id="walkin-guest-phone" name="guest_phone" type="tel" maxlength="40" placeholder="+387 36 551 230" />
+          </div>
+
+          <div class="form-field">
+            <label for="walkin-status">Initial Status</label>
+            <select class="form-input" id="walkin-status" name="status" required>
+              <option value="Checked-In">Checked-In (Immediate Key Handover)</option>
+              <option value="Confirmed" selected>Confirmed</option>
+              <option value="Pending">Pending Review</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="walkin-check-in">Check-In Date</label>
+            <input class="form-input tabular" id="walkin-check-in" name="check_in" type="date" required />
+          </div>
+
+          <div class="form-field">
+            <label for="walkin-check-out">Check-Out Date</label>
+            <input class="form-input tabular" id="walkin-check-out" name="check_out" type="date" required />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <div class="tray-field-head">
+            <label>Select Suites &amp; Guest Allocation</label>
+            <span class="count-tag tabular" id="walkin-tray-badge">1 suite · 2 guests</span>
+          </div>
+          <div class="admin-suite-tray" id="walkin-suites-tray" role="group" aria-label="Select suites for walk-in reservation">
+            <!-- Populated by admin.js -->
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="walkin-requests">Special Requests / Concierge Notes</label>
+          <input class="form-input" id="walkin-requests" name="special_requests" type="text" maxlength="255" placeholder="Airport transfer, dietary notes, terrace breakfast time..." />
+        </div>
+
+        <div class="folio-summary-bar">
+          <div>
+            <span class="folio-summary-label" id="walkin-calc-desc">2 nights × €240.00/nt</span>
+            <span class="folio-summary-note" id="walkin-calc-note">Max 90 nights · Includes artisan breakfast · Extra bedding €35/guest/nt</span>
+          </div>
+          <strong class="folio-summary-total tabular" id="walkin-calc-total">€480.00</strong>
+        </div>
+
+        <div class="form-error-msg" id="walkin-error" role="alert" hidden></div>
+
+        <footer class="overlay-footer">
+          <button class="btn-secondary" id="cancel-walkin-btn" type="button">Cancel</button>
+          <button class="btn-primary" id="submit-walkin-btn" type="submit">Create Reservation</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       DRAWER: EDIT RESERVATION (#edit-drawer)
+       ========================================== -->
+  <div class="overlay-backdrop drawer-backdrop" id="edit-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-drawer-title" hidden>
+    <aside class="drawer-panel">
+      <header class="overlay-header">
+        <div>
+          <div class="drawer-title-row">
+            <h2 class="overlay-title" id="edit-drawer-title">Edit Reservation</h2>
+            <span class="ref-code-badge tabular" id="edit-ref-badge">MST-0000</span>
+          </div>
+          <p class="overlay-sub">Modify dates, suite assignment, guest details, or lifecycle status</p>
+        </div>
+        <button class="icon-btn" id="close-drawer-btn" type="button" aria-label="Close edit reservation drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </header>
+
+      <form class="overlay-form drawer-form" id="edit-booking-form" novalidate>
+        <input id="edit-booking-id" name="id" type="hidden" value="" />
+
+        <div class="form-field">
+          <label for="edit-guest-name">Guest Full Name</label>
+          <input class="form-input" id="edit-guest-name" name="guest_name" type="text" required maxlength="120" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="edit-guest-email">Guest Email Address</label>
+            <input class="form-input" id="edit-guest-email" name="guest_email" type="email" required maxlength="160" />
+          </div>
+
+          <div class="form-field">
+            <label for="edit-guest-phone">Guest Phone</label>
+            <input class="form-input" id="edit-guest-phone" name="guest_phone" type="tel" maxlength="40" placeholder="+387 36 551 230" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-field">
+            <label for="edit-status">Status</label>
+            <select class="form-input" id="edit-status" name="status" required>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Checked-In">Checked-In</option>
+              <option value="Checked-Out">Checked-Out</option>
+              <option value="Pending">Pending</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="edit-check-in">Check-In</label>
+            <input class="form-input tabular" id="edit-check-in" name="check_in" type="date" required />
+          </div>
+
+          <div class="form-field">
+            <label for="edit-check-out">Check-Out</label>
+            <input class="form-input tabular" id="edit-check-out" name="check_out" type="date" required />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <div class="tray-field-head">
+            <label>Assigned Heritage Suites &amp; Guests</label>
+            <span class="count-tag tabular" id="edit-tray-badge">1 suite · 2 guests</span>
+          </div>
+          <div class="admin-suite-tray" id="edit-suites-tray" role="group" aria-label="Edit assigned suites and guest counts">
+            <!-- Populated by admin.js -->
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="edit-requests">Special Requests</label>
+          <textarea class="form-input form-textarea" id="edit-requests" name="special_requests" rows="3" maxlength="255" placeholder="Guest preferences or front-desk notes..."></textarea>
+        </div>
+
+        <div class="folio-summary-bar">
+          <div>
+            <span class="folio-summary-label" id="edit-calc-desc">2 nights</span>
+            <span class="folio-summary-note" id="edit-calc-note">Recalculated from assigned suites + extra bedding (€35/guest/nt)</span>
+          </div>
+          <strong class="folio-summary-total tabular" id="edit-calc-total">€0.00</strong>
+        </div>
+
+        <div class="form-error-msg" id="edit-error" role="alert" hidden></div>
+
+        <footer class="overlay-footer drawer-footer">
+          <button class="btn-danger" id="delete-booking-btn" type="button">Delete Record</button>
+          <div class="drawer-footer-right">
+            <button class="btn-secondary" id="cancel-drawer-btn" type="button">Close</button>
+            <button class="btn-primary" id="submit-edit-btn" type="submit">Save Changes</button>
+          </div>
+        </footer>
+      </form>
+    </aside>
+  </div>
+
+  <!-- ==========================================
+       MODAL 2: ADD NEW HERITAGE SUITE (#add-suite-modal)
+       ========================================== -->
+  <div class="overlay-backdrop" id="add-suite-modal" role="dialog" aria-modal="true" aria-labelledby="add-suite-modal-title" hidden>
+    <div class="modal-dialog">
+      <header class="overlay-header">
+        <div>
+          <h2 class="overlay-title" id="add-suite-modal-title">Add New Heritage Suite</h2>
+          <p class="overlay-sub">Create a new suite in inventory and publish live to the Guest Sanctuary</p>
+        </div>
+        <button class="icon-btn" id="close-add-suite-btn" type="button" aria-label="Close add suite modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </header>
+
+      <form class="overlay-form" id="add-suite-form" novalidate>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="add-suite-name">Suite Name</label>
+            <input class="form-input" id="add-suite-name" name="name" type="text" required maxlength="120" placeholder="e.g. Blagaj Tekija Suite" />
+          </div>
+
+          <div class="form-field">
+            <label for="add-suite-code">Suite Code (Slug)</label>
+            <input class="form-input tabular" id="add-suite-code" name="suite_code" type="text" required maxlength="40" placeholder="blagaj-tekija" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-field">
+            <label for="add-suite-wing">Wing / Subtitle</label>
+            <input class="form-input" id="add-suite-wing" name="wing" type="text" required maxlength="40" placeholder="e.g. River Wing" value="Heritage Wing" />
+          </div>
+
+          <div class="form-field">
+            <label for="add-suite-rate">Nightly Rate (€)</label>
+            <input class="form-input tabular" id="add-suite-rate" name="nightly_rate" type="number" min="50" max="5000" step="5" value="220" required />
+          </div>
+
+          <div class="form-field">
+            <label for="add-suite-max-guests">Max Guests (1–16)</label>
+            <input class="form-input tabular" id="add-suite-max-guests" name="max_guests" type="number" min="1" max="16" value="4" required />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="add-suite-photo">Suite Photograph</label>
+            <select class="form-input" id="add-suite-photo" name="photo_url">
+              <option value="assets/suites/stari_most_suite.jpg">Stone Arch Terrace (Stari Most)</option>
+              <option value="assets/suites/kujundziluk_loft.jpg">Timber Artisan Loft (Kujundziluk)</option>
+              <option value="assets/suites/koski_suite.jpg">Minaret Panorama Penthouse (Koski)</option>
+              <option value="assets/suites/kajtaz_villa.jpg">Ottoman Courtyard Estate (Kajtaz)</option>
+              <option value="assets/suites/neretva_studio.jpg">Cliffside River Balcony (Neretva)</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="add-suite-avail">Initial Status</label>
+            <select class="form-input" id="add-suite-avail" name="is_available">
+              <option value="1" selected>Available for Booking</option>
+              <option value="0">Under Maintenance</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="add-suite-desc">Suite Description</label>
+          <textarea class="form-input form-textarea" id="add-suite-desc" name="description" rows="2" required maxlength="255" placeholder="Private stone terrace overlooking the turquoise river canyon with artisan breakfast included."></textarea>
+        </div>
+
+        <div class="form-field">
+          <label for="add-suite-amenities">Signature Amenities (comma-separated)</label>
+          <input class="form-input" id="add-suite-amenities" name="amenities" type="text" maxlength="500" placeholder="72 m² River Loggia, Private Hammam Bath, Artisan Bosnian Breakfast" />
+        </div>
+
+        <div class="form-error-msg" id="add-suite-error" role="alert" hidden></div>
+
+        <footer class="overlay-footer">
+          <button class="btn-secondary" id="cancel-add-suite-btn" type="button">Cancel</button>
+          <button class="btn-primary" id="submit-add-suite-btn" type="submit">Add Heritage Suite</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

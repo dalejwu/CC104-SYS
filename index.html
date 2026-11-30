@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mostar city</title>
-  <meta name="description" content="A cinematic three-screen hotel booking and reservation management system for Mostar city." />
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="description" content="A cinematic three-screen heritage hotel sanctuary and suite reservation experience for Mostar city." />
+  <link rel="icon" type="image/svg+xml" href="favicon-user.svg" />
+  <link rel="alternate icon" href="favicon-user.svg" />
+  <link rel="stylesheet" href="styles.css?v=20261105-final" />
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -45,106 +46,136 @@
               height="1080"
             />
 
-            <section class="sights-slider" aria-label="Mostar suites slider">
-              <div class="sights-track">
+            <section class="sights-slider" aria-label="Mostar suites showcase slider">
+              <div class="suites-hover-container" role="list" aria-label="Mostar Heritage Suites Showcase">
                 <article
-                  class="sight-card"
+                  class="suite-hover-card"
+                  role="listitem"
                   tabindex="0"
-                  role="button"
-                  aria-label="Book Stari Most Arch Suite"
+                  aria-label="Stari Most Suite, Bridge View, €240/nt"
                   data-suite-code="stari-most"
                   data-rate="240"
+                  style="background-image: url('assets/suites/stari_most_suite.jpg');"
                 >
-                  <span class="sight-kicker">Bridge View · €240/nt</span>
-                  <img
-                    class="sight-pin"
-                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png"
-                    alt=""
-                    width="67"
-                    height="67"
-                  />
-                  <h3 title="Stari Most Suite">Stari Most Suite</h3>
-                  <p>Private stone terrace overlooking the Neretva arch with breakfast.</p>
+                  <div class="suite-hover-overlay" aria-hidden="true"></div>
+                  <div class="suite-hover-top">
+                    <span class="suite-hover-rate">€240/nt</span>
+                    <span class="suite-hover-guests">Up to 4 Guests</span>
+                  </div>
+                  <div class="suite-hover-content">
+                    <p class="suite-hover-subtitle">Bridge View</p>
+                    <h3 class="suite-hover-title" title="Stari Most Suite">Stari Most Suite</h3>
+                    <p class="suite-hover-desc">Private stone terrace overlooking the iconic Neretva arch with artisan breakfast.</p>
+                    <div class="suite-hover-perks-row" aria-label="Suite perks">
+                      <span class="suite-perk-pill">Direct Bridge View</span>
+                      <span class="suite-perk-pill">Private Loggia</span>
+                    </div>
+                    <button type="button" class="suite-hover-btn">Reserve Suite</button>
+                  </div>
                 </article>
 
                 <article
-                  class="sight-card"
+                  class="suite-hover-card"
+                  role="listitem"
                   tabindex="0"
-                  role="button"
-                  aria-label="Book Kujundziluk Loft"
+                  aria-label="Kujundziluk Loft, Bazaar Wing, €185/nt"
                   data-suite-code="kujundziluk"
                   data-rate="185"
+                  style="background-image: url('assets/suites/kujundziluk_loft.jpg');"
                 >
-                  <span class="sight-kicker">Bazaar Wing · €185/nt</span>
-                  <img
-                    class="sight-pin"
-                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png"
-                    alt=""
-                    width="67"
-                    height="67"
-                  />
-                  <h3 title="Kujundziluk Loft">Kujundziluk Loft</h3>
-                  <p>Artisanal timber loft above the historic copper bazaar lane.</p>
+                  <div class="suite-hover-overlay" aria-hidden="true"></div>
+                  <div class="suite-hover-top">
+                    <span class="suite-hover-rate">€185/nt</span>
+                    <span class="suite-hover-guests">Up to 3 Guests</span>
+                  </div>
+                  <div class="suite-hover-content">
+                    <p class="suite-hover-subtitle">Bazaar Wing</p>
+                    <h3 class="suite-hover-title" title="Kujundziluk Loft">Kujundziluk Loft</h3>
+                    <p class="suite-hover-desc">Artisanal timber attic loft with exposed beams above the historic copper bazaar.</p>
+                    <div class="suite-hover-perks-row" aria-label="Suite perks">
+                      <span class="suite-perk-pill">Timber Beams</span>
+                      <span class="suite-perk-pill">Old Bazaar Lane</span>
+                    </div>
+                    <button type="button" class="suite-hover-btn">Reserve Suite</button>
+                  </div>
                 </article>
 
                 <article
-                  class="sight-card"
+                  class="suite-hover-card"
+                  role="listitem"
                   tabindex="0"
-                  role="button"
-                  aria-label="Book Koski Panorama Suite"
+                  aria-label="Koski Panorama Suite, Penthouse Sanctuary, €310/nt"
                   data-suite-code="koski-suite"
                   data-rate="310"
+                  style="background-image: url('assets/suites/koski_suite.jpg');"
                 >
-                  <span class="sight-kicker">Penthouse · €310/nt</span>
-                  <img
-                    class="sight-pin"
-                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230448_825949c9-ccdb-4857-b4a6-e349eccc9010.png"
-                    alt=""
-                    width="67"
-                    height="67"
-                  />
-                  <h3 title="Koski Panorama Suite">Koski Panorama Suite</h3>
-                  <p>Top-floor sanctuary with minaret and emerald river views.</p>
+                  <div class="suite-hover-overlay" aria-hidden="true"></div>
+                  <div class="suite-hover-top">
+                    <span class="suite-hover-rate">€310/nt</span>
+                    <span class="suite-hover-guests">Up to 4 Guests</span>
+                  </div>
+                  <div class="suite-hover-content">
+                    <p class="suite-hover-subtitle">Penthouse Sanctuary</p>
+                    <h3 class="suite-hover-title" title="Koski Panorama Suite">Koski Panorama Suite</h3>
+                    <p class="suite-hover-desc">Top-floor sanctuary with arched picture windows framing the minaret and river.</p>
+                    <div class="suite-hover-perks-row" aria-label="Suite perks">
+                      <span class="suite-perk-pill">Minaret Panorama</span>
+                      <span class="suite-perk-pill">Sunset Balcony</span>
+                    </div>
+                    <button type="button" class="suite-hover-btn">Reserve Suite</button>
+                  </div>
                 </article>
 
                 <article
-                  class="sight-card"
+                  class="suite-hover-card"
+                  role="listitem"
                   tabindex="0"
-                  role="button"
-                  aria-label="Book Kajtaz Courtyard"
+                  aria-label="Kajtaz Courtyard, Ottoman Villa, €275/nt"
                   data-suite-code="kajtaz-villa"
                   data-rate="275"
+                  style="background-image: url('assets/suites/kajtaz_villa.jpg');"
                 >
-                  <span class="sight-kicker">Ottoman Villa · €275/nt</span>
-                  <img
-                    class="sight-pin"
-                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png"
-                    alt=""
-                    width="67"
-                    height="67"
-                  />
-                  <h3 title="Kajtaz Courtyard">Kajtaz Courtyard</h3>
-                  <p>Preserved 16th-century residence with walled courtyard garden.</p>
+                  <div class="suite-hover-overlay" aria-hidden="true"></div>
+                  <div class="suite-hover-top">
+                    <span class="suite-hover-rate">€275/nt</span>
+                    <span class="suite-hover-guests">Up to 6 Guests</span>
+                  </div>
+                  <div class="suite-hover-content">
+                    <p class="suite-hover-subtitle">Ottoman Villa</p>
+                    <h3 class="suite-hover-title" title="Kajtaz Courtyard">Kajtaz Courtyard</h3>
+                    <p class="suite-hover-desc">Preserved 16th-century residence with walled courtyard garden and stone fountain.</p>
+                    <div class="suite-hover-perks-row" aria-label="Suite perks">
+                      <span class="suite-perk-pill">Walled Garden</span>
+                      <span class="suite-perk-pill">Authentic Stonework</span>
+                    </div>
+                    <button type="button" class="suite-hover-btn">Reserve Suite</button>
+                  </div>
                 </article>
 
                 <article
-                  class="sight-card"
+                  class="suite-hover-card"
+                  role="listitem"
                   tabindex="0"
-                  role="button"
-                  aria-label="Book Neretva Cliff Studio"
+                  aria-label="Neretva Cliff Studio, Riverfront, €150/nt"
                   data-suite-code="neretva-studio"
                   data-rate="150"
+                  style="background-image: url('assets/suites/neretva_studio.jpg');"
                 >
-                  <span class="sight-kicker">Riverfront · €150/nt</span>
-                  <img
-                    class="sight-pin"
-                    src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png"
-                    alt=""
-                    width="67"
-                    height="67"
-                  />
-                  <h3 title="Neretva Cliff Studio">Neretva Cliff Studio</h3>
-                  <p>Quiet cliffside studio cantilevered above the emerald water.</p>
+                  <div class="suite-hover-overlay" aria-hidden="true"></div>
+                  <div class="suite-hover-top">
+                    <span class="suite-hover-rate">€150/nt</span>
+                    <span class="suite-hover-guests">Up to 2 Guests</span>
+                  </div>
+                  <div class="suite-hover-content">
+                    <p class="suite-hover-subtitle">Riverfront</p>
+                    <h3 class="suite-hover-title" title="Neretva Cliff Studio">Neretva Cliff Studio</h3>
+                    <p class="suite-hover-desc">Quiet cliffside boutique studio cantilevered directly above turquoise waters.</p>
+                    <div class="suite-hover-perks-row" aria-label="Suite perks">
+                      <span class="suite-perk-pill">Direct River Arch</span>
+                      <span class="suite-perk-pill">Cliffside Glass</span>
+                    </div>
+                    <button type="button" class="suite-hover-btn">Reserve Suite</button>
+                  </div>
                 </article>
               </div>
             </section>
@@ -156,11 +187,6 @@
               width="1920"
               height="1080"
             />
-          </div>
-
-          <div class="sights-controls" aria-label="Slider controls">
-            <button class="sight-nav sight-prev" type="button" aria-label="Previous sight">←</button>
-            <button class="sight-nav sight-next" type="button" aria-label="Next sight">→</button>
           </div>
 
           <h1 class="hero-title">MOSTAR</h1>
@@ -238,7 +264,7 @@
             <header class="crud-header">
               <div>
                 <p class="crud-subtitle">HERITAGE STAYS · GUEST PORTAL</p>
-                <h2 id="crud-modal-title">Reserve Your Stay</h2>
+                <h2 id="crud-modal-title">Guest Room Booking</h2>
               </div>
               <div class="guest-header-actions">
                 <div class="guest-tabs" role="tablist" aria-label="Guest portal navigation">
@@ -250,77 +276,113 @@
             </header>
 
             <div class="crud-body">
-              <!-- TAB 1: BOOK A ROOM (Strict View Isolation: Form + Suite Preview Card) -->
+              <!-- TAB 1: BOOK A ROOM (Strict View Isolation: Form + Multi-Suite Tray + Occupancy Calendar + Suite Preview Card) -->
               <div class="tab-view is-active" id="view-book-room" role="tabpanel" aria-labelledby="tab-book-btn">
                 <div class="book-grid">
                   <div class="book-col-form">
                     <form class="crud-form" id="booking-form" novalidate>
                       <input id="booking-id" name="id" type="hidden" value="" />
                       <input id="booking-status" name="status" type="hidden" value="Confirmed" />
+                      <input id="check-in" name="check_in" type="hidden" value="" />
+                      <input id="check-out" name="check_out" type="hidden" value="" />
                       <h3 class="crud-section-title" id="form-mode-title">Reserve Your Suite</h3>
 
-                      <label class="crud-field" for="guest-name">
-                        <span>Guest Full Name</span>
-                        <input id="guest-name" name="guest_name" type="text" required maxlength="120" placeholder="e.g. Elena Kovačević" />
-                      </label>
+                      <div class="crud-row">
+                        <label class="crud-field" for="guest-name">
+                          <span>Guest Full Name</span>
+                          <input id="guest-name" name="guest_name" type="text" required maxlength="120" placeholder="e.g. Elena Kovačević" />
+                        </label>
+                        <label class="crud-field" for="guest-phone">
+                          <span>Guest Phone Number</span>
+                          <input id="guest-phone" name="guest_phone" type="tel" maxlength="40" placeholder="+387 36 551 230" />
+                        </label>
+                      </div>
 
                       <label class="crud-field" for="guest-email">
                         <span>Guest Email Address</span>
                         <input id="guest-email" name="guest_email" type="email" required maxlength="160" placeholder="elena@adriatic.hr" />
                       </label>
 
-                      <label class="crud-field" for="suite-select">
-                        <span>Select Heritage Suite</span>
-                        <select id="suite-select" name="suite_code" required>
-                          <option value="stari-most" data-rate="240">Stari Most Suite (€240/nt)</option>
-                          <option value="kujundziluk" data-rate="185">Kujundziluk Loft (€185/nt)</option>
-                          <option value="koski-suite" data-rate="310">Koski Panorama Suite (€310/nt)</option>
-                          <option value="kajtaz-villa" data-rate="275">Kajtaz Courtyard (€275/nt)</option>
-                          <option value="neretva-studio" data-rate="150">Neretva Cliff Studio (€150/nt)</option>
-                        </select>
-                      </label>
+                      <!-- Multi-Suite Booking Selector (Unified Single-Layer Tiles) -->
+                      <div class="booking-tray-box" id="booking-tray-box">
+                        <div class="tray-header-row">
+                          <label class="tray-label">Heritage Suites Selection</label>
+                          <span class="tray-capacity-pill tabular" id="tray-capacity-badge">1 Suite · Max 4 Guests</span>
+                        </div>
 
-                      <div class="crud-row">
-                        <label class="crud-field" for="check-in">
-                          <span>Check-In</span>
-                          <input id="check-in" name="check_in" type="date" required />
-                        </label>
-                        <label class="crud-field" for="check-out">
-                          <span>Check-Out</span>
-                          <input id="check-out" name="check_out" type="date" required />
-                        </label>
+                        <div class="suite-selection-grid" id="suite-selection-grid" role="group" aria-label="Heritage Suites Selection">
+                          <!-- Populated dynamically by JS -->
+                        </div>
+                      </div>
+
+                      <!-- Interactive Occupancy Calendar Picker -->
+                      <div class="occupancy-calendar" id="occupancy-calendar" aria-label="Suite availability calendar">
+                        <div class="cal-summary-bar">
+                          <div class="cal-date-box" id="cal-checkin-box">
+                            <span class="cal-date-label">Check-In</span>
+                            <strong class="cal-date-val tabular" id="cal-checkin-display">Select date</strong>
+                          </div>
+                          <span class="cal-date-arrow" aria-hidden="true">→</span>
+                          <div class="cal-date-box" id="cal-checkout-box">
+                            <span class="cal-date-label">Check-Out</span>
+                            <strong class="cal-date-val tabular" id="cal-checkout-display">Select date</strong>
+                          </div>
+                          <span class="cal-nights-pill tabular" id="cal-nights-badge">2 nights</span>
+                        </div>
+
+                        <div class="cal-focused-suite-hint" id="cal-focused-suite-hint" role="status" aria-live="polite">
+                          <span>Availability for: <strong id="cal-focused-suite-name">Stari Most Arch Suite</strong></span>
+                          <span class="cal-focused-pill">Click a suite in tray to switch calendar</span>
+                        </div>
+
+                        <div class="cal-nav-bar">
+                          <button class="cal-nav-btn" id="cal-prev-month" type="button" aria-label="Previous month">←</button>
+                          <strong class="cal-month-title" id="cal-month-label">November 2026</strong>
+                          <button class="cal-nav-btn" id="cal-next-month" type="button" aria-label="Next month">→</button>
+                        </div>
+
+                        <div class="cal-weekdays" aria-hidden="true">
+                          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+                        </div>
+
+                        <div class="cal-days-grid" id="cal-days-grid" role="grid" aria-label="Calendar dates">
+                          <!-- Populated by JS -->
+                        </div>
+
+                        <div class="cal-legend">
+                          <span class="legend-item"><i class="legend-dot is-available"></i>Available</span>
+                          <span class="legend-item"><i class="legend-dot is-selected"></i>Selected Stay</span>
+                          <span class="legend-item"><i class="legend-dot is-occupied"></i>Occupied (Unavailable)</span>
+                        </div>
                       </div>
 
                       <div class="crud-row">
                         <label class="crud-field" for="guest-count">
-                          <span>Guests</span>
-                          <input id="guest-count" name="guests" type="number" min="1" max="6" value="2" required />
+                          <span>Total Guests</span>
+                          <input id="guest-count" name="guests" type="number" min="1" max="69" value="2" required />
+                        </label>
+                        <label class="crud-field" for="guest-notes">
+                          <span>Special Requests (Optional)</span>
+                          <input id="guest-notes" name="special_requests" type="text" maxlength="255" placeholder="River terrace table, dietary..." />
                         </label>
                       </div>
 
-                      <label class="crud-field" for="guest-notes">
-                        <span>Special Requests (Optional)</span>
-                        <input id="guest-notes" name="special_requests" type="text" maxlength="255" placeholder="River terrace table, late check-in, dietary..." />
-                      </label>
-
                       <!-- Interactive Billing Line Items -->
                       <div class="billing-breakdown" id="billing-breakdown">
-                        <div class="billing-line">
-                          <span id="billing-base-desc">2 nights × €240.00</span>
-                          <span class="tabular" id="billing-base-sum">€480.00</span>
+                        <div class="billing-items-list" id="billing-items-list">
+                          <div class="billing-line">
+                            <span id="billing-base-desc">Stari Most Suite (2 nights × €240.00)</span>
+                            <span class="tabular" id="billing-base-sum">€480.00</span>
+                          </div>
                         </div>
                         <div class="billing-line">
-                          <span>City tourist tax & eco surcharge</span>
-                          <span class="tabular" id="billing-tax-sum">€8.00</span>
-                        </div>
-                        <div class="billing-line">
-                          <span>Artisan riverside breakfast & tea</span>
-                          <span class="tabular billing-free">Complimentary</span>
+                          <span>Artisan riverside breakfast &amp; heritage taxes</span>
+                          <span class="tabular billing-free">Included</span>
                         </div>
                         <div class="billing-divider"></div>
                         <div class="billing-line billing-total">
                           <span>Total Stay Investment</span>
-                          <span class="tabular" id="billing-total-sum">€488.00</span>
+                          <span class="tabular" id="billing-total-sum">€480.00</span>
                         </div>
                       </div>
 
@@ -333,30 +395,14 @@
                     </form>
                   </div>
 
-                  <!-- Suite Live Preview Card -->
+                  <!-- Suite Live Preview Column (Scrollable Multi-Suite Cards) -->
                   <div class="book-col-preview">
-                    <div class="suite-preview-card" id="suite-preview-card">
-                      <div class="preview-badge-row">
-                        <span class="preview-kicker" id="preview-kicker">Bridge View · €240/nt</span>
-                        <span class="preview-capacity" id="preview-capacity">Max 4 Guests</span>
-                      </div>
-                      <div class="preview-header">
-                        <h4 class="preview-title" id="preview-title">Stari Most Suite</h4>
-                        <img class="preview-pin" id="preview-pin" src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png" alt="" width="60" height="60" />
-                      </div>
-                      <p class="preview-desc" id="preview-desc">Private stone terrace overlooking the Neretva arch with artisan breakfast included.</p>
-                      
-                      <div class="preview-perks-title">Signature Suite Inclusions</div>
-                      <ul class="preview-perks" id="preview-perks">
-                        <li>Direct Neretva arch panoramas</li>
-                        <li>Ottoman stonework & private loggia</li>
-                        <li>Complimentary artisan riverside breakfast</li>
-                      </ul>
-
-                      <div class="preview-pricing-callout">
-                        <span class="callout-label">Direct Guest Rate</span>
-                        <span class="callout-val tabular" id="preview-rate">€240.00 / night</span>
-                      </div>
+                    <div class="preview-scroll-header">
+                      <span class="preview-scroll-label">Selected Suites (<span id="preview-suites-count">1</span>)</span>
+                      <span class="preview-scroll-hint">Click a suite to inspect &amp; edit</span>
+                    </div>
+                    <div class="suite-preview-container" id="suite-preview-container" role="region" aria-label="Selected suites cards">
+                      <!-- Populated dynamically: 1 or multiple scrollable cards -->
                     </div>
                   </div>
                 </div>
@@ -365,21 +411,32 @@
               <!-- TAB 2: MY BOOKINGS (Strict View Isolation: Full Modal Width) -->
               <div class="tab-view" id="view-my-bookings" role="tabpanel" aria-labelledby="tab-manage-btn" hidden>
                 <div class="bookings-full-view">
+                  <!-- Quick Filter Status Pills -->
+                  <div class="booking-filter-pills" role="tablist" aria-label="Filter stays by status">
+                    <button class="filter-pill is-active" type="button" data-filter="All">All Stays (<span id="pill-count-all">0</span>)</button>
+                    <button class="filter-pill" type="button" data-filter="Pending">Pending (<span id="pill-count-pending">0</span>)</button>
+                    <button class="filter-pill" type="button" data-filter="Confirmed">Confirmed (<span id="pill-count-confirmed">0</span>)</button>
+                    <button class="filter-pill" type="button" data-filter="Checked-In">Checked-In (<span id="pill-count-checkedin">0</span>)</button>
+                  </div>
+
                   <div class="crud-toolbar">
-                    <input
-                      class="crud-search"
-                      id="booking-search"
-                      type="search"
-                      aria-label="Search my reservations"
-                      placeholder="Search reservations by suite, date, or reference code..."
-                    />
+                    <div class="crud-search-wrap">
+                      <span class="search-icon" aria-hidden="true">🔍</span>
+                      <input
+                        class="crud-search"
+                        id="booking-search"
+                        type="search"
+                        aria-label="Search my reservations"
+                        placeholder="Search your stays by suite name, reference code, or date..."
+                      />
+                    </div>
                     <select class="crud-filter" id="booking-filter" aria-label="Filter status">
                       <option value="All">All Stays</option>
+                      <option value="Pending">Pending</option>
                       <option value="Confirmed">Confirmed</option>
                       <option value="Checked-In">Checked-In</option>
-                      <option value="Pending">Pending</option>
                     </select>
-                    <span class="crud-stats" id="booking-stats">0 stays</span>
+                    <span class="crud-stats" id="booking-stats">0 stays reserved</span>
                   </div>
 
                   <div class="crud-list" id="booking-list" aria-live="polite">
@@ -401,11 +458,17 @@
             </div>
           </section>
 
-          <!-- Standalone Receipt Confirmation Modal Card (Fades in when Guest Room Booking fades away) -->
+          <!-- Standalone Receipt Confirmation & Printable Hotel Folio Modal Card -->
           <div class="booking-receipt-card" id="booking-receipt-card" role="dialog" aria-modal="true" aria-labelledby="receipt-card-title" hidden>
-            <div class="receipt-badge">Booking Confirmed</div>
-            <h3 class="receipt-title" id="receipt-card-title">Your Mostar Stay Is Reserved</h3>
-            <p class="receipt-msg" id="receipt-msg">We are preparing your suite above the Neretva.</p>
+            <div class="folio-print-header">
+              <div>
+                <p class="folio-kicker">MOSTAR CITY HERITAGE SANCTUARY · STARI MOST QUARTER</p>
+                <h3 class="receipt-title" id="receipt-card-title">Your Mostar Stay Is Reserved</h3>
+              </div>
+              <div class="receipt-badge" id="receipt-status-badge">Booking Confirmed</div>
+            </div>
+
+            <p class="receipt-msg" id="receipt-msg">We are preparing your sanctuary above the Neretva.</p>
 
             <div class="receipt-code-box">
               <span class="receipt-code-label">Reservation Reference</span>
@@ -418,10 +481,15 @@
             </div>
 
             <div class="receipt-details" id="receipt-details">
-              <!-- Populated by JS -->
+              <!-- Guest summary & itemized suite breakdown table populated by JS -->
+            </div>
+
+            <div class="receipt-email-banner" id="receipt-email-banner">
+              Confirmation folio dispatched to guest email &amp; archived.
             </div>
 
             <div class="receipt-actions">
+              <button class="receipt-print-btn" id="receipt-print-btn" type="button">Print Receipt</button>
               <button class="receipt-view-btn" id="receipt-view-bookings-btn" type="button">View in My Bookings</button>
               <button class="receipt-book-btn" id="receipt-book-another-btn" type="button">Book Another Suite</button>
             </div>

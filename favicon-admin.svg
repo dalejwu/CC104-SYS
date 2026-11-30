@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <!-- Dark Obsidian Canvas Surface Gradient -->
+    <linearGradient id="adminBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141f1c" />
+      <stop offset="50%" stop-color="#0b1110" />
+      <stop offset="100%" stop-color="#070c0b" />
+    </linearGradient>
+
+    <!-- Operational Bronze Metallic Gradient -->
+    <linearGradient id="adminBronze" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#edd5b3" />
+      <stop offset="50%" stop-color="#b89065" />
+      <stop offset="100%" stop-color="#8a6538" />
+    </linearGradient>
+
+    <!-- Glowing Live Emerald Status Beacon -->
+    <radialGradient id="beaconGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="1" />
+      <stop offset="60%" stop-color="#10b981" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#059669" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Squircle Base Frame -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#adminBg)" stroke="#b89065" stroke-width="1.75" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="12.5" fill="none" stroke="rgba(253, 241, 225, 0.08)" stroke-width="1" />
+
+  <!-- Operations Console Grid / Sanctuary Shield Emblem -->
+  <!-- Operational Central "M" Monogram & Arch Key -->
+  <g transform="translate(14, 18)">
+    <!-- Base structural shield / command bracket -->
+    <path
+      d="M 3 6
+         L 3 24
+         C 3 29, 9 32, 18 32
+         C 27 32, 33 29, 33 24
+         L 33 6
+         L 28 6
+         L 28 22
+         C 28 25, 23 27.5, 18 27.5
+         C 13 27.5, 8 25, 8 22
+         L 8 6
+         Z"
+      fill="url(#adminBronze)"
+    />
+
+    <!-- Sharp Heritage "M" Chevron Points -->
+    <path
+      d="M 6 4
+         L 18 17
+         L 30 4
+         L 25 4
+         L 18 11.5
+         L 11 4
+         Z"
+      fill="#edd5b3"
+    />
+
+    <!-- Center Keystone Pill -->
+    <rect x="16.5" y="16" width="3" height="9" rx="1.5" fill="url(#adminBronze)" />
+  </g>
+
+  <!-- Live Operations Status Beacon Dot (Top-Right) -->
+  <!-- Outer Glow Pulse -->
+  <circle cx="50" cy="14" r="8" fill="url(#beaconGlow)" opacity="0.5" />
+  <!-- Crisp Emerald Dot -->
+  <circle cx="50" cy="14" r="4.5" fill="#10b981" stroke="#0b1110" stroke-width="1.5" />
+  <!-- Specular Reflection -->
+  <circle cx="48.5" cy="12.5" r="1.5" fill="#a7f3d0" />
+</svg>

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <!-- Background Gradient: Deep Obsidian to Neretva Emerald Night -->
+    <linearGradient id="userBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1110" />
+      <stop offset="50%" stop-color="#0e1a17" />
+      <stop offset="100%" stop-color="#162e28" />
+    </linearGradient>
+
+    <!-- Bronze / Gold Accent Gradient -->
+    <linearGradient id="userBronze" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#edd5b3" />
+      <stop offset="45%" stop-color="#c99f70" />
+      <stop offset="100%" stop-color="#9d7447" />
+    </linearGradient>
+
+    <!-- Emerald River Luster -->
+    <linearGradient id="neretvaRiver" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0d9488" />
+      <stop offset="50%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+  </defs>
+
+  <!-- Base Circular Badge with Shadow -->
+  <circle cx="32" cy="32" r="30" fill="url(#userBg)" stroke="url(#userBronze)" stroke-width="1.75" />
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#b89065" stroke-width="0.75" stroke-opacity="0.4" stroke-dasharray="2 2" />
+
+  <!-- Celestial Heritage Star Above Arch -->
+  <g transform="translate(32, 16)">
+    <!-- 8-Point Diamond Star -->
+    <polygon points="0,-6.5 1.8,-1.8 6.5,0 1.8,1.8 0,6.5 -1.8,1.8 -6.5,0 -1.8,-1.8" fill="url(#userBronze)" />
+    <circle cx="0" cy="0" r="1.2" fill="#fff5ea" />
+  </g>
+
+  <!-- The Iconic Stari Most Arch Silhouette -->
+  <!-- Top Bridge Parapet & Stone Span -->
+  <path
+    d="M 12 36.5
+       C 20 28.5, 44 28.5, 52 36.5
+       L 52 39.5
+       C 44 32, 20 32, 12 39.5
+       Z"
+    fill="url(#userBronze)"
+  />
+
+  <!-- Main Stone Arch Keystone & Ribs -->
+  <path
+    d="M 15 38.5
+       C 22 25, 42 25, 49 38.5
+       C 43.5 30.5, 20.5 30.5, 15 38.5
+       Z"
+    fill="#edd5b3"
+    opacity="0.9"
+  />
+
+  <!-- Bridge Pillars Anchoring into Cliffside -->
+  <rect x="11.5" y="37" width="4" height="9" rx="1" fill="url(#userBronze)" />
+  <rect x="48.5" y="37" width="4" height="9" rx="1" fill="url(#userBronze)" />
+
+  <!-- Emerald Neretva River Flow Under the Arch -->
+  <path
+    d="M 14 47
+       C 22 44.5, 26 48.5, 33 46
+       C 40 43.5, 44 47.5, 50 45.5
+       C 46 51, 38 52, 32 50
+       C 26 48, 20 52, 14 47
+       Z"
+    fill="url(#neretvaRiver)"
+    opacity="0.95"
+  />
+
+  <!-- Water Ripple Lines -->
+  <path
+    d="M 18 51.5 C 24 49.5, 28 52.5, 34 50.5 C 39 49, 42 51.5, 46 50"
+    fill="none"
+    stroke="#a7f3d0"
+    stroke-width="1"
+    stroke-linecap="round"
+    opacity="0.85"
+  />
+  <path
+    d="M 22 55 C 27 53.5, 31 55.5, 36 54 C 40 53, 42 54.5, 44 53.5"
+    fill="none"
+    stroke="#6ee7b7"
+    stroke-width="0.75"
+    stroke-linecap="round"
+    opacity="0.6"
+  />
+</svg>

@@ -1,0 +1,7 @@
+export const mostarDemoSuites = [
+  { id: '1', code: 'stari-most', title: 'Stari Most Suite', subtitle: 'Bridge View', description: 'Private stone terrace overlooking the iconic Neretva arch with artisan breakfast.', rate: 240, maxGuests: 4, imageUrl: 'assets/suites/stari_most_suite.jpg', perks: ['Direct Bridge View', 'Private Loggia'] },
+  { id: '2', code: 'kujundziluk', title: 'Kujundziluk Loft', subtitle: 'Bazaar Wing', description: 'Artisanal timber attic loft with exposed beams above the historic copper bazaar.', rate: 185, maxGuests: 3, imageUrl: 'assets/suites/kujundziluk_loft.jpg', perks: ['Timber Beams', 'Old Bazaar Lane'] },
+  { id: '3', code: 'koski-suite', title: 'Koski Panorama Suite', subtitle: 'Penthouse Sanctuary', description: 'Top-floor sanctuary with arched picture windows framing the minaret and river.', rate: 310, maxGuests: 4, imageUrl: 'assets/suites/koski_suite.jpg', perks: ['Minaret Panorama', 'Sunset Balcony'] },
+  { id: '4', code: 'kajtaz-villa', title: 'Kajtaz Courtyard', subtitle: 'Ottoman Villa', description: 'Preserved 16th-century residence with walled courtyard garden and stone fountain.', rate: 275, maxGuests: 6, imageUrl: 'assets/suites/kajtaz_villa.jpg', perks: ['Walled Garden', 'Authentic Stonework'] },
+  { id: '5', code: 'neretva-studio', title: 'Neretva Cliff Studio', subtitle: 'Riverfront', description: 'Quiet cliffside boutique studio cantilevered directly above turquoise waters.', rate: 150, maxGuests: 2, imageUrl: 'assets/suites/neretva_studio.jpg', perks: ['Direct River Arch', 'Cliffside Glass'] }
+];
