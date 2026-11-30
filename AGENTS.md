@@ -13,9 +13,12 @@ Instructions, operating rules, and skill mappings for AI agents (Codex, Antigrav
 - **Visible Wins**: Immediately demonstrate what works and how to verify it (e.g., test commands, curl endpoints).
 - **Neutral Error Reporting**: Report strictly: **Location**, **Cause**, and **Fix**. No emotional padding.
 - **Cap Lists to 5 Items**: Display at most 5 items per group in user-facing output to prevent cognitive overload.
-- **Circuit Breaker (3-Strike Limit)**: After 3 failed attempts to fix the same issue, STOP modifying code and revert to the last working state. Output strictly:
-  1. **Invalid Assumption**: 1 sentence on what failed.
-  2. **Diagnostic Check**: 1 concrete question or a 2-option choice (A/B) to unblock.
+- **Compounding Invariants & Progress Ledger**: Read [.agents/rules/learned-invariants.md](.agents/rules/learned-invariants.md) and `.harness/PROGRESS.md` (when present) before editing code. Record failed hypotheses and verified checkpoints into `.harness/PROGRESS.md` via `node .agents/skills/continuous-agent-loop/scripts/harness.mjs checkpoint` so context compaction never loses negative knowledge.
+- **2-Strike Escalation & 3-Strike Circuit Breaker**:
+  - **Strike 2 (Model / Architect Escalation)**: After 2 consecutive failed verification receipts or Skeptic rejections on the same issue, escalate from `builder` tier to `brain` tier ([.agents/agents/code-architect.md](.agents/agents/code-architect.md) or higher-reasoning model) for root-cause re-architecture.
+  - **Strike 3 (Circuit Breaker)**: After 3 failed attempts to fix the same issue, STOP modifying code. Ask before reverting anything; never discard uncommitted work. Output strictly:
+    1. **Invalid Assumption**: 1 sentence on what failed.
+    2. **Diagnostic Check**: 1 concrete question or a 2-option choice (A/B) to unblock.
 - **Blacklist (Zero Filler)**:
   - **Forbidden Openers**: "Sure!", "Great question", "Let me...", "I'll...", "Looking at your...", "To answer your question...", "Certainly".
   - **Forbidden Closers**: "Hope this helps!", "Let me know if you need anything else", "Happy coding!", "Feel free to ask".
@@ -34,80 +37,76 @@ Read and apply the active workspace's local rules before choosing generic skills
   - **Active UI Implementation**: [.agents/rules/frontend.md](.agents/rules/frontend.md)
   - **Layout & CSS Hygiene**: [.agents/rules/UI_Always.md](.agents/rules/UI_Always.md)
   - **Motion, Physics & Micro-Interactions**: [.agents/rules/MOTION.md](.agents/rules/MOTION.md) (and [.agents/skills/3d-web-experience/SKILL.md](.agents/skills/3d-web-experience/SKILL.md) for 3D/WebGL)
+  - **Anti-AI-Slop Enforcement**: [.agents/skills/anti-ai-slop/SKILL.md](.agents/skills/anti-ai-slop/SKILL.md) (paired with [.agents/skills/avoid-ai-writing/SKILL.md](.agents/skills/avoid-ai-writing/SKILL.md), [.agents/skills/impeccable/SKILL.md](.agents/skills/impeccable/SKILL.md), and [.agents/skills/design-taste-frontend/SKILL.md](.agents/skills/design-taste-frontend/SKILL.md))
+  - **SEO, Content & Comparison Pages**: [.agents/skills/seo-audit/SKILL.md](.agents/skills/seo-audit/SKILL.md), [.agents/skills/programmatic-seo/SKILL.md](.agents/skills/programmatic-seo/SKILL.md), [.agents/skills/competitor-alternatives/SKILL.md](.agents/skills/competitor-alternatives/SKILL.md), and [.agents/skills/content-creator/SKILL.md](.agents/skills/content-creator/SKILL.md)
 - **Backend, Security & QA**:
   - **Backend Architecture, Data Layer & APIs**: [.agents/rules/backend.md](.agents/rules/backend.md)
   - **Application Security & Exploit Defense**: [.agents/rules/security.md](.agents/rules/security.md)
   - **Penetration Testing, Strix & Functional Flow QA**: [.agents/rules/penetrating-and-testing.md](.agents/rules/penetrating-and-testing.md)
+  - **Compounding Guardrails & Learned Invariants**: [.agents/rules/learned-invariants.md](.agents/rules/learned-invariants.md)
+  - **Architecture Diagrams & ERDs**: [.agents/skills/archify/SKILL.md](.agents/skills/archify/SKILL.md)
+  - **Codebase Untangling & Refactoring**: [.agents/skills/untangle-codebase/SKILL.md](.agents/skills/untangle-codebase/SKILL.md)
 
 ---
 
 ## 3. Playwright & Browser Verification Policy
 
-Follow [.agents/rules/UI_Always.md](.agents/rules/UI_Always.md#8-browser-verification-policy) for visual and responsive checks:
+Follow [.agents/rules/UI_Always.md](.agents/rules/UI_Always.md#7-browser-verification-policy) for visual, responsive, and interactive checks:
 
-- **Engine**: Use the bundled [playwright-skill](.agents/skills/playwright-skill/SKILL.md) through inline Node execution from the project root: `node .agents/skills/playwright-skill/run.js -e "..."`. Create no scratch `.js` files for these audits and do not delegate browser verification to subagents.
-- **Target URL**: Resolve the running application through `helpers.resolveTargetUrl()`. Respect a user-provided URL or project configuration; do not guess a port.
-- **Layout Audits**: Check 375px, 768px, and 1280px for accidental horizontal overflow (`document.documentElement.scrollWidth > window.innerWidth`), page exceptions, and console errors.
+- **Combined Engines**: Pair [playwright-skill](.agents/skills/playwright-skill/SKILL.md) (`node .agents/skills/playwright-skill/run.js --audit`, inline `-e`, or Windows PowerShell-safe `--stdin`/`-b`) for deterministic viewport, overflow, `--a11y`, HTTP `>=400` network, console, and screenshot checks with [agent-browser](.agents/skills/agent-browser/SKILL.md) (`open`, `snapshot -i`, `click @e1`, `fill @e2`, `errors`, `console`, `close`) for token-efficient semantic navigation, `@eN` accessibility-tree interaction, and multi-step flow testing. Create no scratch `.js` files and do not delegate ad-hoc UI browser verification to subagents (main agent runs ad-hoc checks; `@e2e-runner` is reserved for authoring and running persistent CI E2E test suites).
+- **Target URL**: Resolve the running application via `node .agents/skills/playwright-skill/run.js --detect-url` or `helpers.resolveTargetUrl()`. Respect a user-provided URL or project configuration; do not guess a port.
+- **Layout, Network & A11y Audits**: Run `node .agents/skills/playwright-skill/run.js --audit --screenshots scratch --touch-targets --a11y` to verify 375px, 768px, and 1280px for accidental horizontal overflow (`document.documentElement.scrollWidth > window.innerWidth`), mobile `< 44x44px` interactive targets (with WCAG 2.5.8 inline link exemption), HTTP `>=400` / `requestfailed` network errors, `--a11y`, page exceptions, and console errors.
+- **Interactive Flows & CDP Handoff**: Run isolated `agent-browser` sessions (`agent-browser session id --scope worktree --prefix ui`, `--session <sid>`, `open`, `snapshot -i`, `fill`/`click @eN`, trailing `errors` and `console`, `close`) or hand the live session into `node .agents/skills/playwright-skill/run.js --audit --session <sid>` to audit authenticated routes without launching Chromium twice.
 - **Artifacts**: Save screenshots and temporary browser diagnostics in the project's git-ignored `scratch/` directory.
-- **Execution Script**: Start with the canonical inline layout audit in `UI_Always.md`.
 
 ---
 
-## 4. Subagents & Specialized Roles
+## 4. Subagents & Specialized Roles (3-Tier Cognitive Routing)
 
 Delegate specialized lifecycle tasks to the agents defined under [.agents/agents/](.agents/agents/):
 
-- **Planning & Architecture**:
-  - Implementation Planning: [.agents/agents/planner.md](.agents/agents/planner.md)
-  - Domain & System Architecture: [.agents/agents/code-architect.md](.agents/agents/code-architect.md)
-  - Web Accessibility (WCAG 2.2): [.agents/agents/a11y-architect.md](.agents/agents/a11y-architect.md)
-- **Quality Gates & Failure Hunting**:
-  - Swallowed Exception & Fallback Audits: [.agents/agents/silent-failure-hunter.md](.agents/agents/silent-failure-hunter.md)
-  - Code Simplification & Dead Weight Removal: [.agents/agents/code-simplifier.md](.agents/agents/code-simplifier.md)
-  - Pre-Delivery Verification: [.agents/agents/agent-evaluator.md](.agents/agents/agent-evaluator.md)
+- **Cognitive Routing Tiers (`tier:` frontmatter & 3-Edition Model Matrix)**:
+  - **`reflex`** (Fast/Read-Only Reconnaissance — **AGY / Gemini**: `GEMINI HYDROGEN HIGH` (`gemini-4-hydrogen-high`; `invoke_subagent` `Model`: `inherit`, `model: inherit` — no `flash`/`flash_lite`) · **GPT / Codex**: `6.1 Terra` (`medium`) (`model_tier: mini`, `reasoning_effort: medium`) · **Claude Code**: `Haiku 5.5` (`high` / `xhigh` / `max`) (`model: haiku`)): [.agents/agents/explorer.md](.agents/agents/explorer.md) — locates files, symbols, and call-sites rapidly; never concludes, plans, or edits files.
+  - **`builder`** (Scoped Workhorse Implementation & Repair — **AGY / Gemini**: `GEMINI HYDROGEN HIGH` or `GEMINI NEON MEDIUM` (`gemini-4-hydrogen-high` for routine tasks / `gemini-4-neon-medium` for complex multi-file edits; `invoke_subagent` `Model`: `inherit`, `model: inherit`) · **GPT / Codex**: `6.1 Sol` (`medium` / `high`) or `6.1 Terra` (`high` / `xhigh` / `max`) (`model_tier: codex`, `reasoning_effort: high`) · **Claude Code**: `Sonnet 5.5` (`high` / `xhigh` / `max`) (`model: sonnet`)): `tdd-guide`, `e2e-runner`, `code-simplifier`, `refactor-cleaner`, `performance-optimizer`, `penetration-tester`, and `*-build-resolver` agents.
+  - **`brain`** (High-Reasoning Architecture, Audit & Cold-Context Skepticism — **AGY / Gemini**: `CARBON` / `GEMINI NEON XHIGH` (coordinator: `gemini-4-neon-xhigh` / `gemini-pro-orchestrator-neon`, separate-quota fallback `ARGON` `gemini-pro-orchestrator-g1-pro` / `gemini-4-argon-high`) or `GEMINI NEON HIGH` (verifiers/auditors: `gemini-4-neon-high`; `invoke_subagent` `Model`: `pro` or `inherit`, `model: pro`) · **GPT / Codex**: `6.1 Sol` (`max`) (`model_tier: reasoning`, `reasoning_effort: max`) · **Claude Code**: `Opus 5.5` (`high` / `xhigh` / `max`) (`model: opus`)): `planner`, `architect`, `code-architect`, `a11y-architect`, `spec-miner`, `skeptic`, `security-auditor`, `silent-failure-hunter`, `agent-evaluator`, and `*-reviewer` agents (all reviewers, auditors, and skeptics are strictly read-only).
+- **Proactive Subagent Dispatch Triggers (Harness Mode, Designer Mode & `/swarm`)**:
+  - **Invocation by Edition**: **AGY / Gemini** `invoke_subagent{TypeName: "<agent>", Model: "<tier-model>"}` (in `/swarm`, use direct coordinator task briefs for implementation workers and attach `.agents/agents/<agent>.md` selectively for specialist review/audit workers per `.agents/rules/swarm.md`); **Claude Code** `@<agent>` (or `/plan`, `/tdd`, `/audit`, `/review`, `/eval`, `/contract`, `/verify`, `/flywheel`); **GPT / Codex** read and apply `.codex/agents/<agent>.md` (`model_tier` + `reasoning_effort`).
+  - **Mandatory Lifecycle Triggers**:
+    1. Multi-file discovery (`>= 3` files) -> `explorer`
+    2. Non-trivial feature or refactor design -> `planner` + `code-architect` / `architect` (plus `a11y-architect` for UI)
+    3. Implementation, cleanup, or build failures -> `tdd-guide`, `code-simplifier`, `refactor-cleaner`, `performance-optimizer`, `e2e-runner`, or `*-build-resolver`
+    4. Post-edit verification -> matching stack `*-reviewer` + `silent-failure-hunter` (plus `security-auditor` / `penetration-tester` on auth, API, or input changes, and `skeptic` / `agent-evaluator` before final delivery)
+- **Reconnaissance, Planning & Architecture**:
+  - Fast Codebase Reconnaissance (`reflex`): [.agents/agents/explorer.md](.agents/agents/explorer.md)
+  - Implementation Planning (`brain`): [.agents/agents/planner.md](.agents/agents/planner.md)
+  - Domain & System Architecture (`brain`): [.agents/agents/code-architect.md](.agents/agents/code-architect.md)
+  - Web Accessibility (WCAG 2.2) (`brain`): [.agents/agents/a11y-architect.md](.agents/agents/a11y-architect.md)
+  - Test-Driven Specification (`builder`): [.agents/agents/tdd-guide.md](.agents/agents/tdd-guide.md)
+- **Quality Gates, Cold-Context Skeptic & Failure Hunting**:
+  - Cold-Context Adversarial Skeptic (`brain`, read-only): [.agents/agents/skeptic.md](.agents/agents/skeptic.md)
+  - Swallowed Exception & Fallback Audits (`brain`, read-only): [.agents/agents/silent-failure-hunter.md](.agents/agents/silent-failure-hunter.md)
+  - Code Simplification & Dead Weight Removal (`builder`): [.agents/agents/code-simplifier.md](.agents/agents/code-simplifier.md)
+  - Pre-Delivery Verification (`brain`, read-only): [.agents/agents/agent-evaluator.md](.agents/agents/agent-evaluator.md)
 - **Security & Penetration Testing**:
-  - Pre-Commit Security & Invariant Audits: [.agents/agents/security-auditor.md](.agents/agents/security-auditor.md)
-  - Exploit Validation & Penetration QA: [.agents/agents/penetration-tester.md](.agents/agents/penetration-tester.md)
-- **Closed-Loop Build & Error Repair**:
+  - Pre-Commit Security & Invariant Audits (`brain`, read-only): [.agents/agents/security-auditor.md](.agents/agents/security-auditor.md)
+  - Exploit Validation & Penetration QA (`builder`): [.agents/agents/penetration-tester.md](.agents/agents/penetration-tester.md)
+- **Code Review Specialists (`brain`, read-only)**:
+  - TypeScript / JS: [.agents/agents/typescript-reviewer.md](.agents/agents/typescript-reviewer.md) · React: [.agents/agents/react-reviewer.md](.agents/agents/react-reviewer.md)
+  - Backend & Databases: [.agents/agents/database-reviewer.md](.agents/agents/database-reviewer.md) · FastAPI: [.agents/agents/fastapi-reviewer.md](.agents/agents/fastapi-reviewer.md)
+  - Systems & Stacks: [.agents/agents/go-reviewer.md](.agents/agents/go-reviewer.md) · [.agents/agents/rust-reviewer.md](.agents/agents/rust-reviewer.md) · [.agents/agents/php-reviewer.md](.agents/agents/php-reviewer.md) · [.agents/agents/vue-reviewer.md](.agents/agents/vue-reviewer.md)
+- **Closed-Loop Build & Error Repair (`builder`)**:
   - TypeScript & Generic Build Repair: [.agents/agents/build-error-resolver.md](.agents/agents/build-error-resolver.md)
-  - Framework Resolvers: [.agents/agents/react-build-resolver.md](.agents/agents/react-build-resolver.md), [.agents/agents/go-build-resolver.md](.agents/agents/go-build-resolver.md), [.agents/agents/rust-build-resolver.md](.agents/agents/rust-build-resolver.md)
+  - Framework Resolvers: [.agents/agents/react-build-resolver.md](.agents/agents/react-build-resolver.md), [.agents/agents/go-build-resolver.md](.agents/agents/go-build-resolver.md), [.agents/agents/rust-build-resolver.md](.agents/agents/rust-build-resolver.md), [.agents/agents/django-build-resolver.md](.agents/agents/django-build-resolver.md), [.agents/agents/cpp-build-resolver.md](.agents/agents/cpp-build-resolver.md), [.agents/agents/pytorch-build-resolver.md](.agents/agents/pytorch-build-resolver.md)
 
 ---
 
-## 5. Standard Engineering Lifecycle & Loop Execution
+## 5. 6-Stage Self-Improving Harness Lifecycle
 
-For non-trivial features, refactoring, or multi-file changes, route through the bounded five-stage lifecycle:
+For non-trivial features, refactoring, or multi-file changes, execute the deterministic 6-stage harness defined in [.agents/skills/continuous-agent-loop/SKILL.md](.agents/skills/continuous-agent-loop/SKILL.md) via `node .agents/skills/continuous-agent-loop/scripts/harness.mjs`:
 
-1. **Phase 1: Planning & Scope**: Delegate to [.agents/agents/planner.md](.agents/agents/planner.md) (or [.agents/agents/code-architect.md](.agents/agents/code-architect.md) for boundaries) to produce numbered atomic checklists before writing code.
-2. **Phase 2: Test Specification (TDD)**: Delegate to [.agents/agents/tdd-guide.md](.agents/agents/tdd-guide.md) to author failing unit or integration tests verifying invariants before implementation.
-3. **Phase 3: Implementation & Repair**: Implement minimal code to turn tests green; on compiler/type failure, delegate strictly to [.agents/agents/build-error-resolver.md](.agents/agents/build-error-resolver.md) for micro-patches.
-4. **Phase 4: Defensive Audit**: Delegate to [.agents/agents/silent-failure-hunter.md](.agents/agents/silent-failure-hunter.md) for swallowed errors and [.agents/agents/security-auditor.md](.agents/agents/security-auditor.md) for boundary defenses.
-5. **Phase 5: Verification & Gate Evaluation**: Run tests and Playwright audits, then evaluate output completeness with [.agents/agents/agent-evaluator.md](.agents/agents/agent-evaluator.md) and [.agents/skills/agent-self-evaluation/SKILL.md](.agents/skills/agent-self-evaluation/SKILL.md).
-
-<!-- source-repository-only -->
-
----
-
-## Source Repository Instructions
-
-This section applies only to this collection's source checkout and is excluded from the installed Codex `AGENTS.md`.
-
-### Skills & Installation
-
-For Antigravity, use skills and rules under `.agents/`. For Codex, use converted skills, rules, and resources under `.codex/`. Read a matching skill's `SKILL.md` before using it and load only the supporting files needed for the task. Prefer converted manifests when both edition catalogs contain the same name. A skill does not authorize external actions or configure its external providers.
-
-For requests such as "INSTALL THIS SKILLS REPO HERE", read the source checkout's `INSTALL.md`. If the edition has not already been selected for that installation, ask:
-
-> Which version would you like to install: GPT / CODEX or AGY / GEMINI?
-
-Wait for the answer and reuse an explicit choice already given. Record the absolute target before changing directories. The selected edition determines the payload, including when an AGY assistant installs the Codex edition.
-
-For GPT / CODEX, automatically read and execute the source checkout's `.codex/rules/install.md` within the same request. Run `node tools/codex/install.mjs --target <absolute-project-path> --profile all` from that checkout. It installs the prebuilt bundle, creates or merges the target's root `.gitignore`, sets up local Playwright and Chromium, verifies the runner, and removes only the target's one-time installation rule after success. Preserve existing ignore rules; merge the source bundle's `project.gitignore`, including local `.codex/`, `AGENTS.md`, `scratch/`, `.impeccable/`, and the supplied OS, secrets, editor, dependency, test, cache, and audit rules. Preserve the environment example/template and VS Code exceptions after their exclusions. Keep the source rule; use `--resume` for failed or interrupted setup or to update `.gitignore` in a completed installation. The installed rule's absence after successful setup is expected. Use each skill's setup instructions for later repairs.
-
-For AGY / GEMINI, follow the original payload branch in the source checkout's `INSTALL.md`. Keep the source `.agents/` edition available. Preserve existing target instructions and global policy. Enable optional hooks only when requested and reviewed in the host. Normal installation does not require conversion-tool dependencies, rebuilding, source validation, AGY submodule initialization, or path/hash rewriting.
-
-### Maintaining This Source Collection
-
-Root `AGENTS.md` is the policy source. The builder generates `.codex/AGENTS.md` from the content before `<!-- source-repository-only -->`, and the exporter installs it as the target's root `AGENTS.md`. Edit root `AGENTS.md` directly; do not introduce a separate instruction template.
-
-For requested conversion or maintenance changes, edit the relevant conversion logic or rule templates in `tools/codex/`, install maintenance dependencies if needed, then run `node tools/codex/build.mjs` and `node tools/codex/validate.mjs --source`. The builder generates `.codex/project.gitignore` from root `.gitignore` plus the local Codex entries; the installer merges it into the target's root `.gitignore`. Maintain `.codex/README.md`, `.codex/CONVERSION_REVIEW.md`, and `.codex/profiles.json` directly. Preserve the original AGY files except for changes explicitly requested for that edition or shared installation routing.
+1. **Stage 1: Pre-Flight Contract & Adaptive Worktree**: Use [.agents/agents/explorer.md](.agents/agents/explorer.md) (`reflex`) for fast file discovery and [.agents/agents/planner.md](.agents/agents/planner.md) / [.agents/agents/code-architect.md](.agents/agents/code-architect.md) (`brain`) to initialize a scoped contract (`node .agents/skills/continuous-agent-loop/scripts/harness.mjs contract init --task <id> --allow "<globs>" --cmd "<commands>"`). Use `worktree spawn --task <id>` for multi-file or parallel work (adaptive mode allows `<20` lines single-file edits in-tree).
+2. **Stage 2: TDD & Scoped Implementation**: Delegate to [.agents/agents/tdd-guide.md](.agents/agents/tdd-guide.md) (`builder`) to write failing tests first, then implement minimal passing code within `allowed_paths` enforced by `harness.mjs sensor check-file`. On compiler/type failure, delegate to [.agents/agents/build-error-resolver.md](.agents/agents/build-error-resolver.md).
+3. **Stage 3: Deterministic Receipt Gate**: Execute `node .agents/skills/continuous-agent-loop/scripts/harness.mjs verify run --task <id>` to validate scope compliance, run all `acceptance_commands`, hash `git diff HEAD` (`diff_sha256`), and write `.harness/receipts/<id>.json`.
+4. **Stage 4: Cold-Context Adversarial Skeptic**: Generate a sanitized context packet (`node .agents/skills/continuous-agent-loop/scripts/harness.mjs skeptic-packet --task <id>`) containing **only** Contract + Raw Diff + Receipt (zero author rationalization), then invoke [.agents/agents/skeptic.md](.agents/agents/skeptic.md) (plus [.agents/agents/silent-failure-hunter.md](.agents/agents/silent-failure-hunter.md) and [.agents/agents/security-auditor.md](.agents/agents/security-auditor.md) for security surfaces) in a fresh cold context and stamp the verdict (`harness.mjs stamp-skeptic`).
+5. **Stage 5: Browser/E2E Verification**: For UI or user-flow changes, run the canonical Playwright layout and functional audit per Section 3 and evaluate output quality with [.agents/agents/agent-evaluator.md](.agents/agents/agent-evaluator.md) and [.agents/skills/agent-self-evaluation/SKILL.md](.agents/skills/agent-self-evaluation/SKILL.md).
+6. **Stage 6: Calibrated Memory Flywheel & Progress Compaction**: On any verification failure, Skeptic `REJECT`, or user correction, record the root cause via `node .agents/skills/continuous-agent-loop/scripts/harness.mjs flywheel record` (staging into `.harness/evals/regressions.jsonl` and promoting verified invariants to [.agents/rules/learned-invariants.md](.agents/rules/learned-invariants.md)), and checkpoint state into `.harness/PROGRESS.md` via `harness.mjs checkpoint`.

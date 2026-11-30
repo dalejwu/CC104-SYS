@@ -1,6 +1,6 @@
 ---
 name: programmatic-seo
-description: Design and evaluate programmatic SEO strategies for creating SEO-driven pages at scale using templates and structured data.
+description: "Build scalable programmatic SEO page generators using structured data, canonical rules, and rich templates. Use when generating data-driven SEO pages at scale."
 risk: none
 source: community
 date_added: '2026-02-27'
@@ -41,7 +41,7 @@ The Feasibility Index answers one question:
 ### Total Score: **0–100**
 
 This is a **diagnostic score**, not a vanity metric.
-A high score indicates _structural suitability_, not guaranteed rankings.
+A high score indicates _structural suitability_, not guaranteed rankings. The weights and thresholds are this workflow’s qualitative rubric, not a validated search-engine metric; mark missing demand/competition data as unknown rather than inventing scores.
 
 ---
 
@@ -360,6 +360,12 @@ If triggered, **halt indexing or roll back**:
 
 ## When to Use
 This skill is applicable to execute the workflow or actions described in the overview.
+
+## Example
+
+**User request:**
+
+> Design and evaluate programmatic SEO strategies for creating SEO-driven pages at scale using templates and structured data.
 
 ## Limitations
 - Use this skill only when the task clearly matches the scope described above.

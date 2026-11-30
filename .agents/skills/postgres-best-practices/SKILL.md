@@ -1,6 +1,6 @@
 ---
 name: postgres-best-practices
-description: "Postgres performance optimization and best practices from Supabase. Use this skill when writing, reviewing, or optimizing Postgres queries, schema designs, or database configurations."
+description: "Optimize PostgreSQL schemas, indexes, RLS policies, connection pooling, and query plans (Supabase guidelines). Use when writing or tuning Postgres queries."
 risk: safe
 source: community
 date_added: "2026-02-27"
@@ -39,6 +39,7 @@ Read individual rule files for detailed explanations and SQL examples:
 ```
 rules/query-missing-indexes.md
 rules/schema-partial-indexes.md
+rules/schema-constraints.md
 rules/_sections.md
 ```
 

@@ -1,6 +1,6 @@
 ---
 name: nextjs-app-router-patterns
-description: "Comprehensive patterns for Next.js 14+ App Router architecture, Server Components, and modern full-stack React development."
+description: "Architect Next.js 14+ App Router apps with parallel routes, streaming Suspense, and cache boundaries. Use for App Router architecture; for quick rules use nextjs-best-practices."
 risk: safe
 source: community
 date_added: "2026-02-27"

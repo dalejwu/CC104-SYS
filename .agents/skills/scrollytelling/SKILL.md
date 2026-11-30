@@ -1,13 +1,6 @@
 ---
 name: scrollytelling
-description: >
-  Build declarative, component-based scroll-driven animations, pinned storytelling stages,
-  parallax layers, staggered reveals, waypoint triggers, canvas frame sequences, and
-  scroll-scrubbed 3D/WebGL scenes using Basement Studio's `@bsmnt/scrollytelling` library
-  (React + GSAP ScrollTrigger). Free, open-source replacement for paid AI-video scroll worlds.
-  Use when the user wants scrollytelling, a scroll-driven product tour, pinned narrative
-  sections, horizontal scroll galleries, image sequence canvas scrubbing, or React Three Fiber
-  scroll-scrubbed 3D camera flights.
+description: "Implement React + GSAP ScrollTrigger animations, pinned stages, and canvas sequences with @bsmnt/scrollytelling. Use when coding scrollytelling; for design use scroll-experience."
 license: MIT
 metadata:
   source: basementstudio/scrollytelling

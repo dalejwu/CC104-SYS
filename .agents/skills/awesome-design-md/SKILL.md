@@ -1,6 +1,6 @@
 ---
 name: awesome-design-md
-description: Curated collection of 74+ production-grade DESIGN.md specifications from iconic products (Linear, Stripe, Apple, Vercel, Supabase, Raycast, Claude, etc.). Use to browse, select, and install instant design systems, color tokens, typography scales, and component styling as the visual ground truth for greenfield projects and redesigns.
+description: "Browse and install 84+ DESIGN.md design systems from Linear, Stripe, Apple, and Vercel. Use when selecting design tokens or visual ground truth for a project."
 license: MIT
 metadata:
   version: "1.0.0"
@@ -9,7 +9,7 @@ metadata:
 
 # Awesome DESIGN.md Library
 
-A curated repository of 74+ analyzed, production-grade `DESIGN.md` specifications extracted from industry-leading digital products and brand design systems.
+A curated repository of 84+ analyzed, production-grade `DESIGN.md` specifications extracted from industry-leading digital products and brand design systems.
 
 ---
 

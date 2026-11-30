@@ -1,6 +1,7 @@
 ---
 name: brandkit
-description: Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. Trained for minimalist, cinematic, editorial, dark-tech, luxury, cultural, security, gaming, developer-tool, and consumer-app brand systems. Optimized for intentional logo concepting, refined composition, sparse typography, strong symbolic meaning, premium mockups, art-directed imagery, and flexible grid layouts.
+description: "Generate visual brand-guideline bento boards, logo construction grids, and identity decks as images. Use when the user wants image-only brand or logo boards."
+license: MIT
 ---
 
 # BRANDKIT IMAGE GENERATION SKILL
@@ -82,6 +83,13 @@ Unless the user specifies otherwise:
 - Use minimal text
 - Make every panel feel connected
 
+Canvas size and aspect ratio describe the whole output image, not the panel grid.
+Honor requested dimensions (width × height), aspect ratio, or orientation over the defaults. Include them in the internal prompt and use the generator's supported size or aspect-ratio controls accordingly.
+
+If the generator cannot produce the exact requested dimensions or ratio, explain the limit and available alternatives. Use a supported size that preserves the requested ratio where possible. Ask the user to choose only when cropping, resizing, or changing the composition would materially affect the result. Report the actual output size; do not promise unsupported pixel dimensions.
+
+Adapt the grid and spacing to square, portrait, or wide canvases without stretching panels. Keep the defaults when no custom size or layout is requested.
+
 Allowed layouts:
 - `3 × 3` full identity system
 - `2 × 3` cinematic brand deck overview
@@ -90,7 +98,35 @@ Allowed layouts:
 - `4 × 2` wide contact-sheet layout
 - custom layout when requested
 
-If the user gives references, match their quality and rhythm, not their exact content.
+For inspiration references, match their quality and rhythm, not their exact content.
+
+---
+
+# BRAND INTAKE
+
+Before image generation, determine whether this is a new identity or an extension of an existing brand. Choose based on the user's stated intent, not on whether assets are attached.
+
+Use the request, earlier context, and supplied assets first. Do not ask again for information already provided.
+
+If unclear, ask one short intake question covering only the missing details:
+- create from scratch, extend, or refresh / rebrand
+- existing logo / wordmark
+- brand colors / palette
+- typography / fonts
+- visual direction / mood references
+
+Inspiration or mood references alone do not establish an existing identity; treat them as brand constraints only when the user identifies them that way.
+
+Choose the flow:
+
+- **Create from scratch:** If the user requests a new identity or confirms that no existing brand identity applies, follow the full generation flow below.
+- **Build on existing brand:** Reuse supplied logos, names, colors, typography, and direction consistently across the board and mockups. Do not invent replacements or reinterpret the logo.
+
+For partial inputs, preserve supplied elements and develop only missing parts to fit them. If existing assets are needed but unavailable, request them and wait before generation.
+
+An explicit refresh or rebrand request takes priority; change only the elements within the requested scope.
+
+Existing identity constraints take priority over the style, palette, and new-logo defaults below.
 
 ---
 
@@ -131,6 +167,8 @@ Do not pick symbols randomly.
 ---
 
 # LOGO GENERATION STANDARD
+
+Apply this section and the logo concept methods only when a new logo is needed or requested.
 
 The logo must be professional.
 
@@ -271,7 +309,7 @@ The board should have rhythm:
 
 # DEFAULT 3 × 3 PANEL SYSTEM
 
-Use this if no layout is specified:
+Use this if no layout is specified and it fits the canvas; otherwise arrange these panels to suit the requested size or aspect ratio:
 
 ## 1. Logo Cover
 Large logo and wordmark.  
@@ -281,6 +319,7 @@ Strong negative space.
 ## 2. Logo Construction
 Symbol breakdown, grid, geometry, or negative-space logic.  
 Show why the mark exists.
+For an existing logo without documented construction, show supplied variants or usage instead.
 
 ## 3. Digital Application
 Browser chrome, app header, terminal, dashboard fragment, or app icon.
@@ -336,379 +375,15 @@ This layout should feel like a premium mini-deck.
 
 ---
 
-# VISUAL MODES
+# VISUAL MODES & DIRECTION RULES
 
-Choose based on the brand.
-
-## Dark Developer / Builder
-
-Use for:
-developer tools, coding agents, infra, automation, AI builders.
-
-Visual cues:
-- near-black panels
-- monospace accents
-- command lines
-- terminal windows
-- prompt bars
-- subtle grid
-- cyan, blue, coral, or lime accents
-- pixel or CRT texture if appropriate
-
-Logo logic:
-- cursor + frame
-- bolt + build speed
-- scaffold + monogram
-- terminal glyph + symbol
-- modular construction mark
-
-Mood:
-precise, sharp, confident, builder-native.
-
----
-
-## Dark Product / Operator
-
-Use for:
-business tools, growth tools, sales agents, automation, productivity.
-
-Visual cues:
-- black / dark red / amber
-- glowing UI chips
-- card systems
-- segmented flows
-- icon rows
-- reward/progress motifs
-- minimal hero text
-
-Logo logic:
-- signal, gift, path, operator mark, switch, loop, command system
-
-Mood:
-fast, operational, tactical, premium.
-
----
-
-## Dark Nature / Calm System
-
-Use for:
-strategy, travel, wellness, climate, quiet premium SaaS.
-
-Visual cues:
-- deep green
-- lime accent
-- misty landscapes
-- image UI circles
-- soft overlays
-- calm page labels
-- dark editorial grid
-
-Logo logic:
-- path, leaf, moon, horizon, compass, portal, folded mark
-
-Mood:
-calm, trustworthy, focused.
-
----
-
-## Dark Security / Threat Intelligence
-
-Use for:
-security, compliance, monitoring, network products.
-
-Visual cues:
-- black/navy
-- shield forms
-- radar lines
-- threat labels
-- subtle motion traces
-- red/blue alert chips
-- controlled gradients
-
-Logo logic:
-- shield, raptor, eye, watch, boundary, protected core
-
-Mood:
-serious, vigilant, precise.
-
----
-
-## Light Editorial / Compliance
-
-Use for:
-legal, privacy, compliance, documents, trust brands.
-
-Visual cues:
-- warm ivory
-- paper texture
-- small serif labels
-- seals / badges
-- color wheel / palette object
-- calm stationery
-- deep blue, red, gold accents
-
-Logo logic:
-- seal, dog, shield, document, stamp, monogram
-
-Mood:
-trustworthy, refined, institutional but modern.
-
----
-
-## Luxury / Beauty / Fashion
-
-Use for:
-beauty, fashion, hospitality, premium services.
-
-Visual cues:
-- ivory / stone / espresso
-- serif wordmark
-- elegant monogram
-- paper grain
-- embossing
-- product labels
-- editorial crops
-- soft shadows
-
-Logo logic:
-- monogram, seal, petal, vessel, ritual object, refined typographic mark
-
-Mood:
-tasteful, adult, expensive.
-
----
-
-## Voice / Communication
-
-Use for:
-voice AI, chat, assistants, speech, audio.
-
-Visual cues:
-- dark indigo
-- lilac glow
-- waveform
-- mic motif
-- phone crop
-- command input
-- app icon
-
-Logo logic:
-- wave + initial
-- sound orb
-- speech path
-- microphone abstraction
-- pulse ring
-
-Mood:
-fluid, intelligent, intimate.
-
----
-
-## Cultural / Experimental
-
-Use for:
-music, creative tools, events, gaming-adjacent, cultural products.
-
-Visual cues:
-- halftone
-- CRT texture
-- analog print
-- bold accent color
-- poster-style panels
-- unexpected image crops
-- simple but punchy logo
-
-Logo logic:
-- custom wordmark
-- icon with attitude
-- symbolic mascot
-- print-inspired mark
-
-Mood:
-memorable, creative, still controlled.
-
----
-
-# PREMIUM DETAIL LANGUAGE
-
-Use details like:
-- small page numbers
-- tiny footer labels
-- precise alignment marks
-- construction lines
-- subtle crosshair grids
-- thin rules
-- browser bars
-- rounded rectangles
-- image masks
-- soft shadows
-- low-opacity texture
-- halftone image treatment
-- one highlighted word
-- one accent chip
-- one strong icon state
-
-Do not overuse them.
-
-Premium detail should reward looking closer.
-
----
-
-# TEXT RULES
-
-Use very little text.
-
-Good text:
-- brand name
-- one tagline
-- one URL
-- one command
-- 2–5 section labels
-- short UI chips
-
-Bad text:
-- long paragraphs
-- tiny fake body copy
-- lots of menu items
-- lorem ipsum
-- dense explanations
-- unreadable labels
-
-Text should be large enough and sparse enough to render well.
-
----
-
-# TAGLINE STYLE
-
-Taglines should be short and specific.
-
-Good:
-- "What will you build today?"
-- "Nothing random."
-- "Your network. Our watch."
-- "Build better."
-- "On guard."
-- "Every mission under control."
-- "Everything operators need."
-- "Clarity builds confidence."
-
-Avoid:
-- generic corporate slogans
-- long marketing copy
-- buzzword soup
-- fake inspirational fluff
-
----
-
-# IMAGE DIRECTION
-
-Images should feel art-directed.
-
-Use:
-- cinematic mountains
-- dusk skies
-- landscapes with brand overlays
-- halftone clouds
-- CRT screen scenes
-- dark product closeups
-- dramatic object crops
-- textured paper backgrounds
-- moody architecture
-- abstract but controlled visual systems
-
-Avoid:
-- generic stock people
-- random office photos
-- cliché robot imagery
-- overbusy scenes
-- unrelated imagery
-
-Images should match the palette and metaphor.
-
----
-
-# MOCKUP DIRECTION
-
-Mockups should be minimal and believable.
-
-Use:
-- browser chrome
-- URL bar
-- terminal window
-- command prompt
-- app icon
-- phone corner crop
-- card stack
-- badge
-- seal
-- folder
-- UI chips
-- dashboard fragment
-- input bar
-- product label
-
-Avoid:
-- full fake dashboards with too much data
-- cheap glossy mockups
-- random device overload
-- busy app screens
-- excessive icons
-
-Mockups are identity applications, not feature demos.
-
----
-
-# COLOR DISCIPLINE
-
-Use one dominant palette.
-
-Default:
-- base color
-- primary accent
-- secondary accent
-- neutrals
-
-Good reference-style palettes:
-- black + cyan + muted coral
-- black + red + cream + blue
-- forest green + lime + fog gray
-- navy + white + steel
-- ivory + deep blue + red + gold
-- black + lilac + soft purple
-- black + amber + red
-- charcoal + white + pale blue
-
-Rules:
-- accents must repeat across panels
-- no random rainbow unless requested
-- no generic purple-blue AI glow unless appropriate
-- one accent can carry the entire system
-
----
-
-# ANTI-GENERIC RULES
-
-Never make:
-- random floating icons
-- generic startup gradients
-- overdesigned logos
-- meaningless blobs
-- messy layout collages
-- fake tiny UI
-- inconsistent logo marks
-- too many colors
-- cheap neon
-- stock-template brand boards
-- corporate PowerPoint slides
-- soulless SaaS dashboards
-
-Make the design quieter, sharper, and more intentional.
-
----
+See [Visual Modes, Typography, Image, Mockup & Color Direction](references/visual-modes-and-direction.md) for the complete mode specifications and anti-generic rules.
 
 # REFERENCE USAGE
 
-When the user provides references:
+Treat assets supplied as the user's existing identity as source material to reuse, not as inspiration to avoid copying.
+
+When the user provides inspiration references:
 
 Extract:
 - layout rhythm
@@ -740,11 +415,16 @@ Use this structure internally:
 Create a premium brand-kit overview image for "[BRAND NAME]".
 
 Brand strategy:
+- identity mode: [create from scratch / build on existing brand / requested refresh]
+- existing assets: [supplied elements to preserve, or none]
 - category: [category]
 - audience: [audience]
 - personality: [traits]
 - core metaphor: [metaphor]
-- logo idea: [how the mark combines symbol + name + category meaning]
+- logo: [supplied logo to reuse, or new logo idea when needed or requested]
+
+Canvas:
+[requested width × height, aspect ratio, or orientation; otherwise 4:3 or 16:10]
 
 Layout:
 [3×3 / 2×3 / custom] grid on a dark or light presentation canvas with strong gutters, clean alignment, and refined negative space.
@@ -767,13 +447,13 @@ Palette:
 [disciplined palette]
 
 Style:
-premium, sparse, cinematic, intentional, polished, brand-guidelines deck, no clutter, no copied real-world logos.
+premium, sparse, cinematic, intentional, polished, brand-guidelines deck, no clutter, no copied inspiration logos; reuse supplied brand assets.
 
 Typography:
 readable, minimal, high hierarchy, no tiny fake text.
 
 Logo:
-professional, symbolic, simple, ownable, based on the brand's purpose, repeated consistently across panels.
+[reuse the supplied logo without redesign, or create a professional, symbolic, simple, ownable mark based on the brand's purpose when needed or requested]; repeat consistently across panels.
 
 ---
 
