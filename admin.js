@@ -58,12 +58,15 @@
     guests: [],
     logs: [],
   };
+  let portalLoadVersion = 0;
+  let portalWriteVersion = 0;
 
   // DOM References
   const layoutEl = document.getElementById("admin-layout");
   const sidebarEl = document.getElementById("admin-sidebar");
   const sidebarBackdrop = document.getElementById("sidebar-backdrop");
   const desktopCollapseBtn = document.getElementById("desktop-collapse-btn");
+  const mobileSidebar = window.matchMedia("(max-width: 1023px)");
 
   const viewHeadingEl = document.getElementById("view-heading");
   const viewSubheadingEl = document.getElementById("view-subheading");
@@ -182,11 +185,13 @@
   let walkinTray = [];
   let editTray = [];
   let suiteSlugEditedManually = false;
+  let activeOverlay = null;
+  let overlayOpener = null;
 
   function escapeHtml(value) {
     const div = document.createElement("div");
     div.textContent = String(value ?? "");
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, "&quot;");
   }
 
   function formatEuro(amount) {
@@ -236,6 +241,33 @@
     }
   }
 
+  function hideOverlay(overlay) {
+    overlay.inert = true;
+    overlay.hidden = true;
+  }
+
+  function openOverlay(overlay, opener, initialFocus) {
+    if (activeOverlay && activeOverlay !== overlay) hideOverlay(activeOverlay);
+    if (layoutEl?.contains(opener)) overlayOpener = opener;
+    activeOverlay = overlay;
+    overlay.hidden = false;
+    overlay.inert = false;
+    if (layoutEl) layoutEl.inert = true;
+    initialFocus?.focus();
+  }
+
+  function closeOverlay(overlay) {
+    if (activeOverlay !== overlay) return;
+    hideOverlay(overlay);
+    activeOverlay = null;
+    if (layoutEl) layoutEl.inert = false;
+
+    const opener = overlayOpener;
+    overlayOpener = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    if (document.activeElement !== opener) viewHeadingEl?.focus({ preventScroll: true });
+  }
+
   // ==========================================
   // 1. VIEW ROUTER (#dashboard, #reservations, #suites, #guests, #logs)
   // ==========================================
@@ -275,14 +307,24 @@
     if (!layoutEl) return;
     layoutEl.classList.add("is-drawer-open");
     if (sidebarBackdrop) sidebarBackdrop.hidden = false;
-    if (desktopCollapseBtn) desktopCollapseBtn.setAttribute("aria-expanded", "true");
+    updateSidebarAccessibility();
   }
 
   function closeMobileDrawer() {
     if (!layoutEl) return;
+    if (mobileSidebar.matches && sidebarEl?.contains(document.activeElement)) {
+      desktopCollapseBtn?.focus({ preventScroll: true });
+    }
     layoutEl.classList.remove("is-drawer-open");
     if (sidebarBackdrop) sidebarBackdrop.hidden = true;
-    if (desktopCollapseBtn) desktopCollapseBtn.setAttribute("aria-expanded", "false");
+    updateSidebarAccessibility();
+  }
+
+  function updateSidebarAccessibility() {
+    const drawerOpen = layoutEl.classList.contains("is-drawer-open");
+    const expanded = mobileSidebar.matches ? drawerOpen : !layoutEl.classList.contains("is-sidebar-collapsed");
+    if (sidebarEl) sidebarEl.inert = mobileSidebar.matches && !drawerOpen;
+    desktopCollapseBtn?.setAttribute("aria-expanded", String(expanded));
   }
 
   // ==========================================
@@ -374,16 +416,41 @@
     }
   }
 
-  async function loadPortalData() {
-    const q = new URLSearchParams({
+  function reservationQuery() {
+    return new URLSearchParams({
       search: state.search,
       status: state.statusFilter,
       sort_by: state.sortBy,
       sort_dir: state.sortDir,
     }).toString();
+  }
 
-    const data = await apiRequest("dashboard", { method: "GET", query: q });
-    hydratePortalState(data);
+  async function loadPortalData() {
+    const query = reservationQuery();
+    const version = ++portalLoadVersion;
+    try {
+      const data = await apiRequest("dashboard", { query });
+      if (version === portalLoadVersion && query === reservationQuery()) {
+        hydratePortalState(data);
+      }
+    } catch (err) {
+      if (version === portalLoadVersion && query === reservationQuery()) throw err;
+    }
+  }
+
+  async function writePortalData(action, body) {
+    const query = reservationQuery();
+    const writeVersion = portalWriteVersion;
+    const data = await apiRequest(action, { method: "POST", query, body });
+    portalLoadVersion += 1;
+    const anotherWriteFinished = writeVersion !== portalWriteVersion;
+    portalWriteVersion += 1;
+    if (data.state_refresh_failed || anotherWriteFinished || query !== reservationQuery()) {
+      loadPortalData().catch(() => showToast("Changes saved. Refresh the portal to update the view.", true));
+    } else {
+      hydratePortalState(data);
+    }
+    return data;
   }
 
   async function bootstrapSession() {
@@ -632,6 +699,11 @@
   function renderSuites() {
     if (!suitesGridEl) return;
 
+    const rateDrafts = new Map();
+    suitesGridEl.querySelectorAll("[data-rate-input]").forEach((input) => {
+      if (input.value !== input.defaultValue) rateDrafts.set(input.dataset.rateInput, input.value);
+    });
+
     suitesGridEl.innerHTML = state.suites
       .map((s) => {
         const isAvailable = Number(s.is_available) === 1;
@@ -678,7 +750,6 @@
                   class="btn-primary"
                   type="button"
                   data-save-suite="${escapeHtml(s.suite_code)}"
-                  data-current-avail="${isAvailable ? "1" : "0"}"
                 >
                   Save Rate
                 </button>
@@ -703,6 +774,11 @@
         `;
       })
       .join("");
+
+    suitesGridEl.querySelectorAll("[data-rate-input]").forEach((input) => {
+      const draft = rateDrafts.get(input.dataset.rateInput);
+      if (draft !== undefined && Number(draft) !== Number(input.defaultValue)) input.value = draft;
+    });
   }
 
   function renderGuests() {
@@ -761,6 +837,7 @@
                 type="button"
                 data-repeat-guest-name="${escapeHtml(g.guest_name)}"
                 data-repeat-guest-email="${escapeHtml(g.guest_email)}"
+                data-repeat-guest-phone="${escapeHtml(g.guest_phone)}"
                 data-repeat-suite="${escapeHtml(g.preferred_suite_code)}"
               >
                 Book Repeat Stay
@@ -1018,7 +1095,7 @@
     }
   }
 
-  function openWalkinModal(prefill = {}) {
+  function openWalkinModal(opener, prefill = {}) {
     if (!walkinModal) return;
     setFormError(walkinError, "");
 
@@ -1033,22 +1110,23 @@
     if (walkinCheckOut) walkinCheckOut.value = outDate.toISOString().slice(0, 10);
     if (walkinRequests) walkinRequests.value = "";
 
-    const defaultSuite = prefill.suite_code || (state.suites.find((s) => Number(s.is_available) === 1)?.suite_code || "stari-most");
-    const sInfo = getSuiteRecord(defaultSuite);
-    walkinTray = [{ suite_code: defaultSuite, guests_allocated: Math.min(2, sInfo ? Number(sInfo.max_guests || 4) : 4) }];
+    const bookableSuites = state.suites.filter((suite) => Number(suite.is_active) === 1 && Number(suite.is_available) === 1);
+    const defaultSuite = bookableSuites.find((suite) => suite.suite_code === prefill.suite_code) || bookableSuites[0];
+    walkinTray = defaultSuite
+      ? [{ suite_code: defaultSuite.suite_code, guests_allocated: Math.min(2, Number(defaultSuite.max_guests || 4)) }]
+      : [];
     renderAdminSuiteTray(walkinSuitesTray, walkinTrayBadge, walkinTray, { allowMaintenance: false });
     updateWalkinFolioPreview();
-    walkinModal.hidden = false;
-    if (walkinGuestName) walkinGuestName.focus();
+    openOverlay(walkinModal, opener, walkinGuestName);
   }
 
   function closeWalkinModal() {
     if (!walkinModal) return;
-    walkinModal.hidden = true;
+    closeOverlay(walkinModal);
     setFormError(walkinError, "");
   }
 
-  function openEditDrawer(bookingId) {
+  function openEditDrawer(bookingId, opener) {
     const record =
       state.bookings.find((b) => Number(b.id) === Number(bookingId)) ||
       state.todayArrivals.find((b) => Number(b.id) === Number(bookingId)) ||
@@ -1081,13 +1159,12 @@
 
     renderAdminSuiteTray(editSuitesTray, editTrayBadge, editTray, { allowMaintenance: true });
     updateEditFolioPreview();
-    editDrawer.hidden = false;
-    if (editGuestName) editGuestName.focus();
+    openOverlay(editDrawer, opener, editGuestName);
   }
 
   function closeEditDrawer() {
     if (!editDrawer) return;
-    editDrawer.hidden = true;
+    closeOverlay(editDrawer);
     setFormError(editError, "");
   }
 
@@ -1099,7 +1176,7 @@
       .slice(0, 40);
   }
 
-  function openAddSuiteModal() {
+  function openAddSuiteModal(opener) {
     if (!addSuiteModal) return;
     setFormError(addSuiteError, "");
     suiteSlugEditedManually = false;
@@ -1108,13 +1185,12 @@
     if (addSuiteRate) addSuiteRate.value = "220";
     if (addSuiteMaxGuests) addSuiteMaxGuests.value = "4";
     if (addSuiteAvail) addSuiteAvail.value = "1";
-    addSuiteModal.hidden = false;
-    if (addSuiteName) addSuiteName.focus();
+    openOverlay(addSuiteModal, opener, addSuiteName);
   }
 
   function closeAddSuiteModal() {
     if (!addSuiteModal) return;
-    addSuiteModal.hidden = true;
+    closeOverlay(addSuiteModal);
     setFormError(addSuiteError, "");
   }
 
@@ -1142,11 +1218,7 @@
     if (!bookingId || !targetStatus) return;
     if (triggerBtn) triggerBtn.disabled = true;
     try {
-      const data = await apiRequest("update_status", {
-        method: "POST",
-        body: { id: Number(bookingId), status: targetStatus },
-      });
-      hydratePortalState(data);
+      const data = await writePortalData("update_status", { id: Number(bookingId), status: targetStatus });
       broadcastHotelUpdate("bookings_updated");
       showToast(data.message || `Status updated to ${targetStatus}.`);
     } catch (err) {
@@ -1168,9 +1240,7 @@
 
     if (submitWalkinBtn) submitWalkinBtn.disabled = true;
     try {
-      const data = await apiRequest("create_booking", {
-        method: "POST",
-        body: {
+      const data = await writePortalData("create_booking", {
           guest_name: walkinGuestName.value.trim(),
           guest_email: walkinGuestEmail.value.trim(),
           guest_phone: walkinGuestPhone ? walkinGuestPhone.value.trim() : "",
@@ -1183,9 +1253,7 @@
           check_out: walkinCheckOut.value,
           total_guests: calc.totalGuests,
           special_requests: walkinRequests.value.trim(),
-        },
       });
-      hydratePortalState(data);
       broadcastHotelUpdate("bookings_updated");
       closeWalkinModal();
       showToast(data.message || "Walk-in reservation created.");
@@ -1208,9 +1276,7 @@
 
     if (submitEditBtn) submitEditBtn.disabled = true;
     try {
-      const data = await apiRequest("update_booking", {
-        method: "POST",
-        body: {
+      const data = await writePortalData("update_booking", {
           id: Number(editBookingId.value),
           guest_name: editGuestName.value.trim(),
           guest_email: editGuestEmail.value.trim(),
@@ -1224,9 +1290,7 @@
           check_out: editCheckOut.value,
           total_guests: calc.totalGuests,
           special_requests: editRequests.value.trim(),
-        },
       });
-      hydratePortalState(data);
       broadcastHotelUpdate("bookings_updated");
       closeEditDrawer();
       showToast(data.message || "Reservation changes saved.");
@@ -1262,9 +1326,7 @@
 
     if (submitAddSuiteBtn) submitAddSuiteBtn.disabled = true;
     try {
-      const data = await apiRequest("create_suite", {
-        method: "POST",
-        body: {
+      const data = await writePortalData("create_suite", {
           name: nameVal,
           suite_code: codeVal,
           wing: wingVal,
@@ -1274,14 +1336,8 @@
           is_available: availVal,
           description: descVal,
           amenities: amenitiesVal,
-        },
       });
-      hydratePortalState(data);
-      broadcastHotelUpdate("suites_updated", {
-        suite_code: data.created_suite_code || codeVal,
-        nightly_rate: rateVal,
-        is_available: availVal,
-      });
+      broadcastHotelUpdate("suites_updated");
       closeAddSuiteModal();
       showToast(data.message || `Suite "${nameVal}" added.`);
     } catch (err) {
@@ -1297,11 +1353,7 @@
 
     if (deleteBookingBtn) deleteBookingBtn.disabled = true;
     try {
-      const data = await apiRequest("delete_booking", {
-        method: "POST",
-        body: { id },
-      });
-      hydratePortalState(data);
+      const data = await writePortalData("delete_booking", { id });
       broadcastHotelUpdate("bookings_updated");
       closeEditDrawer();
       showToast(data.message || "Reservation record deleted.");
@@ -1312,23 +1364,11 @@
     }
   }
 
-  async function handleSuiteUpdate(suiteCode, nightlyRate, isAvailable, triggerBtn) {
+  async function handleSuiteUpdate(suiteCode, changes, triggerBtn) {
     if (triggerBtn) triggerBtn.disabled = true;
     try {
-      const data = await apiRequest("update_suite", {
-        method: "POST",
-        body: {
-          suite_code: suiteCode,
-          nightly_rate: Number(nightlyRate),
-          is_available: Number(isAvailable),
-        },
-      });
-      hydratePortalState(data);
-      broadcastHotelUpdate("suites_updated", {
-        suite_code: suiteCode,
-        nightly_rate: Number(nightlyRate),
-        is_available: Number(isAvailable),
-      });
+      const data = await writePortalData("update_suite", { suite_code: suiteCode, ...changes });
+      broadcastHotelUpdate("suites_updated");
       showToast(data.message || "Suite configuration saved.");
     } catch (err) {
       showToast(err.message, true);
@@ -1359,8 +1399,9 @@
     ];
 
     const escapeCsvCell = (val) => {
-      const str = String(val ?? "").replace(/"/g, '""');
-      return `"${str}"`;
+      const str = String(val ?? "");
+      const safe = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
     };
 
     const rows = state.bookings.map((b) =>
@@ -1404,14 +1445,18 @@
     window.addEventListener("hashchange", () => {
       activateView(resolveRouteFromHash());
     });
+    document.querySelector(".sidebar-nav")?.addEventListener("click", (event) => {
+      if (event.target.closest(".nav-link")) closeMobileDrawer();
+    });
 
     if (sidebarBackdrop) {
       sidebarBackdrop.addEventListener("click", closeMobileDrawer);
     }
+    mobileSidebar.addEventListener("change", closeMobileDrawer);
     if (desktopCollapseBtn) {
       desktopCollapseBtn.addEventListener("click", () => {
         if (!layoutEl) return;
-        if (window.innerWidth < 1024) {
+        if (mobileSidebar.matches) {
           if (layoutEl.classList.contains("is-drawer-open")) {
             closeMobileDrawer();
           } else {
@@ -1419,6 +1464,7 @@
           }
         } else {
           layoutEl.classList.toggle("is-sidebar-collapsed");
+          updateSidebarAccessibility();
         }
       });
     }
@@ -1436,7 +1482,7 @@
 
     // Open Walk-In Modal triggers
     [openWalkinBtn, topbarWalkinBtn].forEach((btn) => {
-      if (btn) btn.addEventListener("click", () => openWalkinModal());
+      if (btn) btn.addEventListener("click", () => openWalkinModal(btn));
     });
     if (closeWalkinBtn) closeWalkinBtn.addEventListener("click", closeWalkinModal);
     if (cancelWalkinBtn) cancelWalkinBtn.addEventListener("click", closeWalkinModal);
@@ -1481,7 +1527,7 @@
     if (deleteBookingBtn) deleteBookingBtn.addEventListener("click", handleDeleteBooking);
 
     // Add New Suite Modal triggers
-    if (openAddSuiteBtn) openAddSuiteBtn.addEventListener("click", openAddSuiteModal);
+    if (openAddSuiteBtn) openAddSuiteBtn.addEventListener("click", () => openAddSuiteModal(openAddSuiteBtn));
     if (closeAddSuiteBtn) closeAddSuiteBtn.addEventListener("click", closeAddSuiteModal);
     if (cancelAddSuiteBtn) cancelAddSuiteBtn.addEventListener("click", closeAddSuiteModal);
     if (addSuiteModal) {
@@ -1511,36 +1557,33 @@
 
       const editBtn = event.target.closest("[data-edit-booking]");
       if (editBtn) {
-        openEditDrawer(Number(editBtn.dataset.editBooking));
+        openEditDrawer(Number(editBtn.dataset.editBooking), editBtn);
         return;
       }
 
       const saveSuiteBtn = event.target.closest("[data-save-suite]");
       if (saveSuiteBtn) {
         const code = saveSuiteBtn.dataset.saveSuite;
-        const rateInput = document.querySelector(`[data-rate-input="${code}"]`);
-        const rateVal = rateInput ? Number(rateInput.value) : getSuiteRate(code);
-        const availVal = Number(saveSuiteBtn.dataset.currentAvail || 1);
-        handleSuiteUpdate(code, rateVal, availVal, saveSuiteBtn);
+        const rateInput = saveSuiteBtn.closest("[data-suite-card]")?.querySelector("[data-rate-input]");
+        handleSuiteUpdate(code, { nightly_rate: Number(rateInput?.value) }, saveSuiteBtn);
         return;
       }
 
       const toggleAvailBtn = event.target.closest("[data-toggle-avail]");
       if (toggleAvailBtn) {
         const code = toggleAvailBtn.dataset.toggleAvail;
-        const nextAvail = Number(toggleAvailBtn.dataset.nextAvail || 0);
-        const rateInput = document.querySelector(`[data-rate-input="${code}"]`);
-        const rateVal = rateInput ? Number(rateInput.value) : getSuiteRate(code);
-        handleSuiteUpdate(code, rateVal, nextAvail, toggleAvailBtn);
+        const nextAvailability = Number(toggleAvailBtn.dataset.nextAvail);
+        handleSuiteUpdate(code, { is_available: nextAvailability }, toggleAvailBtn);
         return;
       }
 
       const repeatBtn = event.target.closest("[data-repeat-guest-email]");
       if (repeatBtn) {
-        openWalkinModal({
+        openWalkinModal(repeatBtn, {
           guest_name: repeatBtn.dataset.repeatGuestName || "",
           guest_email: repeatBtn.dataset.repeatGuestEmail || "",
-          suite_code: repeatBtn.dataset.repeatSuite || "stari-most",
+          guest_phone: repeatBtn.dataset.repeatGuestPhone || "",
+          suite_code: repeatBtn.dataset.repeatSuite,
           status: "Confirmed",
         });
       }
@@ -1549,9 +1592,9 @@
     // Debounced Search on Reservations
     if (resSearchInput) {
       resSearchInput.addEventListener("input", () => {
+        state.search = resSearchInput.value.trim();
         if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(() => {
-          state.search = resSearchInput.value.trim();
           loadPortalData().catch((err) => showToast(err.message, true));
         }, 220);
       });
@@ -1620,20 +1663,27 @@
     // Logout & Login Form
     if (logoutBtn) {
       logoutBtn.addEventListener("click", async () => {
+        logoutBtn.disabled = true;
         try {
           await apiRequest("logout", { method: "POST" });
-        } catch (err) {}
-        window.location.replace("login.html");
+          state.authenticated = false;
+          portalLoadVersion += 1;
+          window.location.replace("login.html");
+        } catch (err) {
+          showToast(err instanceof TypeError ? "Unable to sign out. Check your connection and try again." : err.message, true);
+        } finally {
+          logoutBtn.disabled = false;
+        }
       });
     }
 
     // Escape key closes active modal/drawer
     window.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        if (walkinModal && !walkinModal.hidden) closeWalkinModal();
-        if (editDrawer && !editDrawer.hidden) closeEditDrawer();
-        if (addSuiteModal && !addSuiteModal.hidden) closeAddSuiteModal();
-        closeMobileDrawer();
+        if (activeOverlay === walkinModal && walkinModal) closeWalkinModal();
+        else if (activeOverlay === editDrawer && editDrawer) closeEditDrawer();
+        else if (activeOverlay === addSuiteModal && addSuiteModal) closeAddSuiteModal();
+        else closeMobileDrawer();
       }
     });
 
@@ -1643,7 +1693,7 @@
         const adminBc = new BroadcastChannel("mostar_hotel_channel");
         adminBc.onmessage = (event) => {
           if (event.data && state.authenticated) {
-            loadPortalData();
+            loadPortalData().catch((err) => showToast(err.message, true));
           }
         };
       } catch (e) {}
@@ -1654,7 +1704,7 @@
         (event.key === "mostar_suites_updated" || event.key === "mostar_reservations_updated") &&
         state.authenticated
       ) {
-        loadPortalData();
+        loadPortalData().catch((err) => showToast(err.message, true));
       }
     });
   }

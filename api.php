@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-if (session_status() === PHP_SESSION_NONE) {
+$isFontRequest = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && ($_GET['action'] ?? '') === 'font';
+if (!$isFontRequest && session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => 86400,
         'path'     => '/',
@@ -36,6 +37,30 @@ function ensureCsrfToken(): string
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
     return $_SESSION['csrf_token'];
+}
+
+function getGuestOwnerHash(bool $issueCookie = false): ?string
+{
+    $cookieName = 'mostar_guest_owner';
+    $token = $_COOKIE[$cookieName] ?? '';
+    if (is_string($token) && preg_match('/\A[0-9a-f]{64}\z/', $token)) {
+        return hash('sha256', $token);
+    }
+
+    if (!$issueCookie) {
+        return null;
+    }
+
+    // Concurrent requests in the same PHP session must issue the same owner cookie.
+    $token = $_SESSION[$cookieName] ??= bin2hex(random_bytes(32));
+    setcookie($cookieName, $token, [
+        'expires' => time() + 365 * 86400,
+        'path' => '/',
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    return hash('sha256', $token);
 }
 
 function verifyCsrfToken(array $body): void
@@ -99,7 +124,7 @@ function getRequestPayload(): array
 }
 
 /**
- * Dispatches confirmation email via PHP mail() and writes a verifiable preview folio in scratch/emails/.
+ * Sends the booking confirmation if a PHP mail transport is available.
  */
 function dispatchConfirmationEmail(array $booking, array $items): array
 {
@@ -198,36 +223,13 @@ function dispatchConfirmationEmail(array $booking, array $items): array
         }
     }
 
-    $scratchDir = __DIR__ . DIRECTORY_SEPARATOR . 'scratch' . DIRECTORY_SEPARATOR . 'emails';
-    if (!is_dir($scratchDir)) {
-        @mkdir($scratchDir, 0775, true);
-    }
-    $safeFileRef = preg_replace('/[^A-Za-z0-9_-]/', '', $ref) ?: 'receipt';
-    $previewRelPath = 'scratch/emails/receipt-' . $safeFileRef . '.html';
-    $previewFullPath = __DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $previewRelPath);
-    @file_put_contents($previewFullPath, $htmlBody);
-
-    $outboxLog = __DIR__ . DIRECTORY_SEPARATOR . 'scratch' . DIRECTORY_SEPARATOR . 'email_outbox.log';
-    $logEntry = sprintf(
-        "[%s] TO=%s REF=%s SUBJECT=\"%s\" TOTAL=€%s MAIL_FN=%s PREVIEW=%s\n",
-        date('c'),
-        $guestEmail,
-        $ref,
-        $subject,
-        $totalPrice,
-        $mailSent ? 'sent' : 'logged',
-        $previewRelPath
-    );
-    @file_put_contents($outboxLog, $logEntry, FILE_APPEND);
-
     return [
-        'dispatched'   => true,
-        'recipient'    => $guestEmail,
-        'preview_file' => $previewRelPath,
+        'dispatched' => $mailSent,
+        'recipient'  => $guestEmail,
     ];
 }
 
-function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter = 'All'): array
+function fetchDashboardState(PDO $pdo, ?string $ownerHash, string $search = '', string $statusFilter = 'All'): array
 {
     $suitesStmt = $pdo->query(
         'SELECT suite_code, kicker, name, description, nightly_rate, pin_icon_url, max_guests, amenities, gallery_json, is_active, is_available
@@ -256,8 +258,8 @@ function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter
         $suites[] = $s;
     }
 
-    $where = [];
-    $params = [];
+    $where = ['b.guest_owner_hash = UNHEX(:owner)'];
+    $params = [':owner' => $ownerHash];
 
     if ($statusFilter !== '' && $statusFilter !== 'All') {
         $where[] = 'b.status = :status';
@@ -265,7 +267,8 @@ function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter
     }
 
     if ($search !== '') {
-        $where[] = '(b.guest_name LIKE :q1 OR b.guest_email LIKE :q2 OR b.booking_ref LIKE :q3 OR EXISTS (
+        $where[] = '(b.guest_name LIKE :q1 OR b.guest_email LIKE :q2 OR b.booking_ref LIKE :q3
+            OR b.check_in LIKE :q5 OR b.check_out LIKE :q6 OR EXISTS (
             SELECT 1 FROM booking_items bi2
             INNER JOIN suites s2 ON s2.suite_code = bi2.suite_code
             WHERE bi2.booking_id = b.id AND s2.name LIKE :q4
@@ -275,9 +278,11 @@ function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter
         $params[':q2'] = $like;
         $params[':q3'] = $like;
         $params[':q4'] = $like;
+        $params[':q5'] = $like;
+        $params[':q6'] = $like;
     }
 
-    $whereSql = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
+    $whereSql = 'WHERE ' . implode(' AND ', $where);
 
     $bookingsSql = "
         SELECT
@@ -374,13 +379,18 @@ function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter
     }
     unset($b);
 
-    $statsStmt = $pdo->query(
-        'SELECT
+    $statsStmt = $pdo->prepare(
+        "SELECT
             COUNT(*) AS total_count,
             COALESCE(SUM(total_price), 0) AS total_revenue,
-            COALESCE(SUM(total_nights), 0) AS total_nights
-         FROM bookings'
+            COALESCE(SUM(total_nights), 0) AS total_nights,
+            COALESCE(SUM(status = 'Confirmed'), 0) AS confirmed_count,
+            COALESCE(SUM(status = 'Pending'), 0) AS pending_count,
+            COALESCE(SUM(status = 'Checked-In'), 0) AS checked_in_count
+         FROM bookings
+         WHERE guest_owner_hash = UNHEX(:owner)"
     );
+    $statsStmt->execute([':owner' => $ownerHash]);
     $stats = $statsStmt->fetch() ?: ['total_count' => 0, 'total_revenue' => 0, 'total_nights' => 0];
 
     return [
@@ -393,14 +403,45 @@ function fetchDashboardState(PDO $pdo, string $search = '', string $statusFilter
             'total_count'   => (int) $stats['total_count'],
             'total_revenue' => (float) $stats['total_revenue'],
             'total_nights'  => (int) $stats['total_nights'],
+            'confirmed_count' => (int) ($stats['confirmed_count'] ?? 0),
+            'pending_count' => (int) ($stats['pending_count'] ?? 0),
+            'checked_in_count' => (int) ($stats['checked_in_count'] ?? 0),
         ],
     ];
+}
+
+function findManageableBooking(PDO $pdo, int $bookingId, ?string $ownerHash, bool $lock = false): array
+{
+    $query = 'SELECT booking_ref, status FROM bookings WHERE id = :id AND guest_owner_hash = UNHEX(:owner)';
+    $stmt = $pdo->prepare($lock ? $query . ' FOR UPDATE' : $query);
+    $stmt->execute([':id' => $bookingId, ':owner' => $ownerHash]);
+    $booking = $stmt->fetch();
+    if (!$booking || !in_array($booking['status'], ['Confirmed', 'Pending'], true)) {
+        if ($lock) {
+            $pdo->rollBack();
+        }
+        if (!$booking) {
+            respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
+        }
+        respondJson(409, ['ok' => false, 'error' => 'Contact the front desk to change this reservation.']);
+    }
+    return $booking;
+}
+
+function fetchGuestStateAfterWrite(PDO $pdo, ?string $ownerHash): array
+{
+    try {
+        return fetchDashboardState($pdo, $ownerHash);
+    } catch (Throwable $e) {
+        error_log('Mostar guest booking refresh failed: ' . get_class($e));
+        return ['ok' => true, 'csrf_token' => ensureCsrfToken(), 'state_refresh_failed' => true];
+    }
 }
 
 /**
  * Returns occupied date ranges and individual YYYY-MM-DD dates for the requested suites.
  */
-function fetchOccupiedDates(PDO $pdo, array $suiteCodes, int $excludeBookingId = 0): array
+function fetchOccupiedDates(PDO $pdo, array $suiteCodes, int $excludeBookingId, ?string $ownerHash): array
 {
     $cleanCodes = array_values(array_unique(array_filter(array_map(
         static fn($c): string => preg_replace('/[^a-z0-9_-]/i', '', trim((string) $c)) ?? '',
@@ -410,9 +451,10 @@ function fetchOccupiedDates(PDO $pdo, array $suiteCodes, int $excludeBookingId =
     $where = ["b.status IN ('Confirmed', 'Checked-In', 'Pending')"];
     $params = [];
 
-    if ($excludeBookingId > 0) {
-        $where[] = 'b.id != ?';
+    if ($excludeBookingId > 0 && $ownerHash !== null) {
+        $where[] = '(b.id != ? OR NOT (b.guest_owner_hash <=> UNHEX(?)))';
         $params[] = $excludeBookingId;
+        $params[] = $ownerHash;
     }
 
     if (count($cleanCodes) > 0) {
@@ -426,16 +468,11 @@ function fetchOccupiedDates(PDO $pdo, array $suiteCodes, int $excludeBookingId =
     $whereSql = implode(' AND ', $where);
     $sql = "
         SELECT DISTINCT
-            b.id AS booking_id,
-            b.booking_ref,
             b.check_in,
             b.check_out,
-            b.status,
-            COALESCE(bi.suite_code, b.suite_code) AS suite_code,
-            COALESCE(s.name, b.suite_code, 'Heritage Suite') AS suite_name
+            COALESCE(bi.suite_code, b.suite_code) AS suite_code
         FROM bookings b
         LEFT JOIN booking_items bi ON bi.booking_id = b.id
-        LEFT JOIN suites s ON s.suite_code = COALESCE(bi.suite_code, b.suite_code)
         WHERE {$whereSql}
         ORDER BY b.check_in ASC
     ";
@@ -497,7 +534,6 @@ function parseAndValidateBookingInput(array $input): array
     $checkIn         = trim((string) ($input['check_in'] ?? ''));
     $checkOut        = trim((string) ($input['check_out'] ?? ''));
     $totalGuests     = (int) ($input['total_guests'] ?? $input['guests'] ?? 2);
-    $status          = trim((string) ($input['status'] ?? 'Confirmed'));
     $specialRequests = sanitizeText((string) ($input['special_requests'] ?? ''), 255);
 
     if ($guestName === '' || mb_strlen($guestName) < 2) {
@@ -510,11 +546,6 @@ function parseAndValidateBookingInput(array $input): array
 
     if ($guestPhone !== '' && !preg_match('/^[0-9+\-\s().]{6,40}$/', $guestPhone)) {
         respondJson(422, ['ok' => false, 'error' => 'Please enter a valid contact phone number.']);
-    }
-
-    $allowedStatuses = ['Confirmed', 'Pending', 'Checked-In'];
-    if (!in_array($status, $allowedStatuses, true)) {
-        $status = 'Confirmed';
     }
 
     $inDate  = DateTimeImmutable::createFromFormat('Y-m-d', $checkIn);
@@ -569,6 +600,10 @@ function parseAndValidateBookingInput(array $input): array
     if ($totalGuests < 1 || $totalGuests > 25) {
         respondJson(422, ['ok' => false, 'error' => 'Total guest count must be between 1 and the combined suite capacity.']);
     }
+    if (!empty($input['items']) && is_array($input['items'])
+        && array_sum(array_column($rawItems, 'guests_allocated')) !== $totalGuests) {
+        respondJson(422, ['ok' => false, 'error' => 'The suite guest counts must add up to the total guest count.']);
+    }
 
     return [
         'guest_name'       => $guestName,
@@ -578,7 +613,6 @@ function parseAndValidateBookingInput(array $input): array
         'check_out'        => $checkOut,
         'total_nights'     => $diffDays,
         'total_guests'     => $totalGuests,
-        'status'           => $status,
         'special_requests' => $specialRequests,
         'requested_items'  => array_values($rawItems),
     ];
@@ -688,10 +722,9 @@ function lockAndPriceSuitesInTransaction(PDO $pdo, array $parsed, int $excludeBo
         $rate = (float) $sRow['nightly_rate'];
 
         $alloc = (int) ($reqItem['guests_allocated'] ?? $maxG);
-        if ($alloc < 1) {
-            $alloc = 1;
-        } elseif ($alloc > $maxAllowed) {
-            $alloc = $maxAllowed;
+        if ($alloc > $maxAllowed) {
+            $pdo->rollBack();
+            respondJson(422, ['ok' => false, 'error' => 'The guest count exceeds the capacity of a selected suite.']);
         }
 
         $extraGuests = max(0, $alloc - $maxG);
@@ -748,23 +781,29 @@ try {
     $body   = $method === 'GET' ? [] : getRequestPayload();
     $action = (string) ($_GET['action'] ?? $body['action'] ?? ($method === 'GET' ? 'list' : ''));
 
-    if ($action === 'csrf_token') {
+    if ($action === 'csrf_token' && $method === 'GET') {
+        getGuestOwnerHash(true);
         respondJson(200, ['ok' => true, 'csrf_token' => ensureCsrfToken()]);
     }
 
-    if ($action === 'occupied_dates') {
+    if ($action === 'occupied_dates' && $method === 'GET') {
         $rawSuites = $_GET['suites'] ?? $body['suites'] ?? '';
         $suiteList = is_array($rawSuites)
             ? $rawSuites
             : array_filter(array_map('trim', explode(',', (string) $rawSuites)));
         $excludeId = (int) ($_GET['exclude_id'] ?? $body['exclude_id'] ?? 0);
-        respondJson(200, fetchOccupiedDates($pdo, $suiteList, $excludeId));
+        respondJson(200, fetchOccupiedDates($pdo, $suiteList, $excludeId, getGuestOwnerHash()));
     }
 
-    if ($method === 'GET' || $action === 'list') {
+    if ($action === 'list' && $method === 'GET') {
         $search = trim((string) ($_GET['search'] ?? $body['search'] ?? ''));
         $status = trim((string) ($_GET['status'] ?? $body['status'] ?? 'All'));
-        respondJson(200, fetchDashboardState($pdo, $search, $status));
+        respondJson(200, fetchDashboardState($pdo, getGuestOwnerHash(true), $search, $status));
+    }
+
+    if (in_array($action, ['create', 'update', 'delete'], true) && $method !== 'POST') {
+        header('Allow: POST');
+        respondJson(405, ['ok' => false, 'error' => 'Use POST for booking changes.']);
     }
 
     if ($action === 'create') {
@@ -772,16 +811,20 @@ try {
         enforceRateLimit(5, 600);
 
         $parsed = parseAndValidateBookingInput($body);
+        if ($parsed['check_in'] < date('Y-m-d')) {
+            respondJson(422, ['ok' => false, 'error' => 'Check-in cannot be in the past.']);
+        }
         $bookingRef = generateBookingRef();
+        $ownerHash = getGuestOwnerHash(true);
 
         $pdo->beginTransaction();
         $locked = lockAndPriceSuitesInTransaction($pdo, $parsed, 0);
 
         $insertStmt = $pdo->prepare(
             'INSERT INTO bookings
-                (booking_ref, suite_code, guest_name, guest_email, guest_phone, check_in, check_out, total_nights, total_guests, guests, nights, total_price, status, special_requests)
+                (booking_ref, suite_code, guest_name, guest_email, guest_phone, guest_owner_hash, check_in, check_out, total_nights, total_guests, guests, nights, total_price, status, special_requests)
              VALUES
-                (:booking_ref, :suite_code, :guest_name, :guest_email, :guest_phone, :check_in, :check_out, :total_nights, :total_guests, :guests, :nights, :total_price, :status, :special_requests)'
+                (:booking_ref, :suite_code, :guest_name, :guest_email, :guest_phone, UNHEX(:owner), :check_in, :check_out, :total_nights, :total_guests, :guests, :nights, :total_price, :status, :special_requests)'
         );
         $insertStmt->execute([
             ':booking_ref'      => $bookingRef,
@@ -789,6 +832,7 @@ try {
             ':guest_name'       => $parsed['guest_name'],
             ':guest_email'      => $parsed['guest_email'],
             ':guest_phone'      => $parsed['guest_phone'],
+            ':owner'            => $ownerHash,
             ':check_in'         => $parsed['check_in'],
             ':check_out'        => $parsed['check_out'],
             ':total_nights'     => $parsed['total_nights'],
@@ -796,7 +840,7 @@ try {
             ':guests'           => $parsed['total_guests'],
             ':nights'           => $parsed['total_nights'],
             ':total_price'      => $locked['total_price'],
-            ':status'           => $parsed['status'],
+            ':status'           => 'Confirmed',
             ':special_requests' => $parsed['special_requests'],
         ]);
         $newId = (int) $pdo->lastInsertId();
@@ -819,19 +863,24 @@ try {
 
         $pdo->commit();
 
-        $emailStatus = dispatchConfirmationEmail([
-            'booking_ref'  => $bookingRef,
-            'guest_name'   => $parsed['guest_name'],
-            'guest_email'  => $parsed['guest_email'],
-            'guest_phone'  => $parsed['guest_phone'],
-            'check_in'     => $parsed['check_in'],
-            'check_out'    => $parsed['check_out'],
-            'total_nights' => $parsed['total_nights'],
-            'total_guests' => $parsed['total_guests'],
-            'total_price'  => $locked['total_price'],
-        ], $locked['items']);
+        try {
+            $emailStatus = dispatchConfirmationEmail([
+                'booking_ref'  => $bookingRef,
+                'guest_name'   => $parsed['guest_name'],
+                'guest_email'  => $parsed['guest_email'],
+                'guest_phone'  => $parsed['guest_phone'],
+                'check_in'     => $parsed['check_in'],
+                'check_out'    => $parsed['check_out'],
+                'total_nights' => $parsed['total_nights'],
+                'total_guests' => $parsed['total_guests'],
+                'total_price'  => $locked['total_price'],
+            ], $locked['items']);
+        } catch (Throwable $e) {
+            error_log('Mostar guest confirmation email failed: ' . get_class($e));
+            $emailStatus = ['dispatched' => false, 'recipient' => $parsed['guest_email']];
+        }
 
-        $state = fetchDashboardState($pdo);
+        $state = fetchGuestStateAfterWrite($pdo, $ownerHash);
         $state['message']         = 'Reservation confirmed.';
         $state['created_id']      = $newId;
         $state['booking_ref']     = $bookingRef;
@@ -850,17 +899,13 @@ try {
             respondJson(422, ['ok' => false, 'error' => 'Valid reservation ID is required for update.']);
         }
 
-        $existsStmt = $pdo->prepare('SELECT id, booking_ref FROM bookings WHERE id = :id LIMIT 1');
-        $existsStmt->execute([':id' => $bookingId]);
-        $existingRow = $existsStmt->fetch();
-        if (!$existingRow) {
-            respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
-        }
-
+        $ownerHash = getGuestOwnerHash();
+        findManageableBooking($pdo, $bookingId, $ownerHash);
         $parsed = parseAndValidateBookingInput($body);
 
         $pdo->beginTransaction();
         $locked = lockAndPriceSuitesInTransaction($pdo, $parsed, $bookingId);
+        $existingRow = findManageableBooking($pdo, $bookingId, $ownerHash, true);
 
         $updateStmt = $pdo->prepare(
             'UPDATE bookings
@@ -875,9 +920,8 @@ try {
                  guests           = :guests,
                  nights           = :nights,
                  total_price      = :total_price,
-                 status           = :status,
                  special_requests = :special_requests
-             WHERE id = :id'
+             WHERE id = :id AND guest_owner_hash = UNHEX(:owner)'
         );
         $updateStmt->execute([
             ':suite_code'       => $locked['primary_suite_code'],
@@ -891,9 +935,9 @@ try {
             ':guests'           => $parsed['total_guests'],
             ':nights'           => $parsed['total_nights'],
             ':total_price'      => $locked['total_price'],
-            ':status'           => $parsed['status'],
             ':special_requests' => $parsed['special_requests'],
             ':id'               => $bookingId,
+            ':owner'            => $ownerHash,
         ]);
 
         $pdo->prepare('DELETE FROM booking_items WHERE booking_id = :id')->execute([':id' => $bookingId]);
@@ -915,7 +959,7 @@ try {
 
         $pdo->commit();
 
-        $state = fetchDashboardState($pdo);
+        $state = fetchGuestStateAfterWrite($pdo, $ownerHash);
         $state['message']     = 'Reservation ' . $existingRow['booking_ref'] . ' updated.';
         $state['booking_ref'] = $existingRow['booking_ref'];
         respondJson(200, $state);
@@ -929,17 +973,14 @@ try {
             respondJson(422, ['ok' => false, 'error' => 'Valid reservation ID is required for cancellation.']);
         }
 
+        $ownerHash = getGuestOwnerHash();
         $pdo->beginTransaction();
-        $delStmt = $pdo->prepare('DELETE FROM bookings WHERE id = :id');
-        $delStmt->execute([':id' => $bookingId]);
-        $deletedCount = $delStmt->rowCount();
+        findManageableBooking($pdo, $bookingId, $ownerHash, true);
+        $delStmt = $pdo->prepare('DELETE FROM bookings WHERE id = :id AND guest_owner_hash = UNHEX(:owner)');
+        $delStmt->execute([':id' => $bookingId, ':owner' => $ownerHash]);
         $pdo->commit();
 
-        if ($deletedCount === 0) {
-            respondJson(404, ['ok' => false, 'error' => 'Reservation not found or already cancelled.']);
-        }
-
-        $state = fetchDashboardState($pdo);
+        $state = fetchGuestStateAfterWrite($pdo, $ownerHash);
         $state['message'] = 'Reservation cancelled.';
         respondJson(200, $state);
     }
@@ -949,6 +990,7 @@ try {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('Mostar guest API request failed: ' . get_class($e));
     respondJson(500, [
         'ok'    => false,
         'error' => 'Reservation service encountered an error. Please try again.',

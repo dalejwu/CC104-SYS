@@ -82,6 +82,15 @@ function ensureUpgradedSchema(PDO $pdo): void
     if (!isset($bookingCols['guest_phone'])) {
         $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `guest_phone` VARCHAR(40) NOT NULL DEFAULT '' AFTER `guest_email`");
     }
+    if (!isset($bookingCols['guest_owner_hash'])) {
+        try {
+            $pdo->exec('ALTER TABLE `bookings` ADD COLUMN `guest_owner_hash` BINARY(32) NULL, ADD INDEX `idx_bookings_guest_owner` (`guest_owner_hash`)');
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1060) {
+                throw $e;
+            }
+        }
+    }
     if (!isset($bookingCols['total_nights'])) {
         $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `total_nights` SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER `check_out`");
         if (isset($bookingCols['nights'])) {

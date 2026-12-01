@@ -4,6 +4,7 @@
   const loginForm = document.getElementById("login-form");
   const loginUsername = document.getElementById("login-username");
   const loginPassword = document.getElementById("login-password");
+  const rememberMe = document.getElementById("remember-me");
   const passwordToggleBtn = document.getElementById("password-toggle-btn");
   const eyeShow = document.querySelector(".eye-show");
   const eyeHide = document.querySelector(".eye-hide");
@@ -12,7 +13,6 @@
   const btnSpinner = document.querySelector(".btn-spinner");
   const loginAlert = document.getElementById("login-alert");
   const alertText = document.getElementById("alert-text");
-  const quickCredHint = document.getElementById("quick-cred-hint");
   const activeSessionBanner = document.getElementById("active-session-banner");
   const activeSessionUser = document.getElementById("active-session-user");
 
@@ -31,16 +31,6 @@
         "aria-label",
         isPassword ? "Hide password" : "Show password"
       );
-    });
-  }
-
-  // Quick fill credentials helper
-  if (quickCredHint && loginUsername && loginPassword) {
-    quickCredHint.addEventListener("click", () => {
-      loginUsername.value = "admin";
-      loginPassword.value = "admin123";
-      clearAlert();
-      loginPassword.focus();
     });
   }
 
@@ -94,20 +84,7 @@
     }
   }
 
-  async function ensureToken() {
-    if (csrfToken) return csrfToken;
-    try {
-      const res = await fetch("admin-api.php?action=session", {
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-      });
-      const data = await res.json();
-      if (data && data.csrf_token) {
-        csrfToken = data.csrf_token;
-      }
-    } catch {}
-    return csrfToken;
-  }
+  const initialSession = probeSession();
 
   if (loginForm) {
     loginForm.addEventListener("submit", async (event) => {
@@ -131,19 +108,22 @@
       setLoading(true);
 
       try {
-        const token = await ensureToken();
+        await initialSession;
+        if (!csrfToken) await probeSession();
+        if (!csrfToken) throw new Error("Could not start a secure session.");
         const res = await fetch("admin-api.php?action=login", {
           method: "POST",
           credentials: "same-origin",
           headers: {
             "Content-Type": "application/json",
-            "X-CSRF-Token": token,
+            "X-CSRF-Token": csrfToken,
             Accept: "application/json",
           },
           body: JSON.stringify({
             username,
             password,
-            csrf_token: token,
+            remember: Boolean(rememberMe?.checked),
+            csrf_token: csrfToken,
           }),
         });
 
@@ -155,6 +135,7 @@
             window.location.replace("admin.html");
           }, 350);
         } else {
+          if (res.status === 403) csrfToken = "";
           showAlert(data.error || "Invalid administrator credentials. Please check your username and password.");
           if (loginPassword) {
             loginPassword.focus();
@@ -162,12 +143,10 @@
           }
         }
       } catch (err) {
-        showAlert("Unable to connect to administrative server. Please verify MySQL service is running.");
+        showAlert("Unable to connect to the operations portal. Please try again.");
       } finally {
         setLoading(false);
       }
     });
   }
-
-  probeSession();
 })();

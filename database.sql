@@ -1,5 +1,6 @@
 -- Database: `hotelbookingsystem`
 -- Complete Schema & Initial Seed Data for Mostar City Heritage Hotel Booking System
+-- Fresh installs provision the first staff account from MOSTAR_INITIAL_ADMIN_PASSWORD_HASH.
 
 SET NAMES utf8mb4;
 
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   `guest_name` VARCHAR(120) NOT NULL,
   `guest_email` VARCHAR(160) NOT NULL,
   `guest_phone` VARCHAR(40) NOT NULL DEFAULT '',
+  `guest_owner_hash` BINARY(32) NULL,
   `check_in` DATE NOT NULL,
   `check_out` DATE NOT NULL,
   `total_nights` SMALLINT UNSIGNED NOT NULL DEFAULT 1,
@@ -56,6 +58,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_bookings_ref` (`booking_ref`),
+  KEY `idx_bookings_guest_owner` (`guest_owner_hash`),
   KEY `idx_bookings_suite` (`suite_code`),
   KEY `idx_bookings_status` (`status`),
   KEY `idx_bookings_dates` (`check_in`, `check_out`),
@@ -66,6 +69,8 @@ CREATE TABLE IF NOT EXISTS `bookings` (
 ALTER TABLE `bookings`
   MODIFY COLUMN `suite_code` VARCHAR(40) NULL DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `guest_phone` VARCHAR(40) NOT NULL DEFAULT '' AFTER `guest_email`,
+  ADD COLUMN IF NOT EXISTS `guest_owner_hash` BINARY(32) NULL,
+  ADD INDEX IF NOT EXISTS `idx_bookings_guest_owner` (`guest_owner_hash`),
   ADD COLUMN IF NOT EXISTS `total_nights` SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER `check_out`,
   ADD COLUMN IF NOT EXISTS `total_guests` TINYINT UNSIGNED NOT NULL DEFAULT 2 AFTER `total_nights`,
   ADD COLUMN IF NOT EXISTS `check_in_time` VARCHAR(20) NOT NULL DEFAULT '03:00 PM' AFTER `total_guests`,
@@ -191,20 +196,4 @@ INSERT INTO `suites` (
     1
   )
 ON DUPLICATE KEY UPDATE
-  `kicker` = VALUES(`kicker`),
-  `name` = VALUES(`name`),
-  `description` = VALUES(`description`),
-  `nightly_rate` = VALUES(`nightly_rate`),
-  `pin_icon_url` = VALUES(`pin_icon_url`),
-  `max_guests` = VALUES(`max_guests`),
-  `amenities` = VALUES(`amenities`),
-  `gallery_json` = VALUES(`gallery_json`),
-  `is_active` = VALUES(`is_active`),
-  `is_available` = VALUES(`is_available`);
-
-INSERT INTO `admin_users` (`username`, `password_hash`, `full_name`, `role`) VALUES
-  ('admin', '$2y$12$dc.LgVRqfAkeJN0Cl.L7bOTMrAYPQSzvUgntNBFozlxxhfhw5ilde', 'Dale Pana', 'Operations Director')
-ON DUPLICATE KEY UPDATE
-  `password_hash` = VALUES(`password_hash`),
-  `full_name` = VALUES(`full_name`),
-  `role` = VALUES(`role`);
+  `suite_code` = VALUES(`suite_code`);

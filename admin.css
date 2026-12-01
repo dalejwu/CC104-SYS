@@ -79,8 +79,6 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-8: 2.75rem;
-
-  --ease-spring: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 *,
@@ -153,7 +151,6 @@ body {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  transition: transform 220ms var(--ease-spring);
 }
 
 .admin-main {
@@ -271,16 +268,11 @@ body {
   font-weight: 500;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 160ms var(--ease-spring), color 160ms var(--ease-spring), border-color 160ms var(--ease-spring), transform 60ms ease-out;
 }
 
 .nav-link:hover {
   background: var(--surface-hover);
   color: var(--paper);
-}
-
-.nav-link:active {
-  transform: scale(0.98);
 }
 
 .nav-link.is-active {
@@ -332,7 +324,6 @@ body {
   text-decoration: none;
   font-size: 0.8125rem;
   cursor: pointer;
-  transition: color 160ms var(--ease-spring), background-color 160ms var(--ease-spring);
 }
 
 .aux-link:hover {
@@ -500,7 +491,25 @@ textarea:focus-visible {
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 160ms var(--ease-spring), border-color 160ms var(--ease-spring), color 160ms var(--ease-spring), transform 60ms ease-out, opacity 160ms var(--ease-spring);
+}
+
+:is(.btn-primary, .btn-secondary, .btn-danger, .btn-action-sm, .icon-btn,
+    .nav-link, .aux-link, .filter-tab, .sort-btn, .toggle-btn, .admin-step-btn,
+    .password-toggle-btn, .active-session-link, .login-back-link) {
+  transition:
+    background-color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease),
+    opacity var(--motion-feedback) var(--motion-ease),
+    transform var(--motion-press) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn-primary, .btn-secondary, .btn-danger, .btn-action-sm, .icon-btn,
+      .nav-link, .aux-link, .filter-tab, .sort-btn, .toggle-btn, .admin-step-btn,
+      .password-toggle-btn, .active-session-link, .login-back-link):active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 .btn-primary {
@@ -516,7 +525,6 @@ textarea:focus-visible {
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.97);
   background: var(--accent-active);
 }
 
@@ -532,10 +540,6 @@ textarea:focus-visible {
   border-color: var(--border-strong);
 }
 
-.btn-secondary:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
 .btn-danger {
   padding: 10px 16px;
   background: var(--danger-bg);
@@ -545,10 +549,6 @@ textarea:focus-visible {
 
 .btn-danger:hover:not(:disabled) {
   background: rgba(196, 77, 77, 0.28);
-}
-
-.btn-danger:active:not(:disabled) {
-  transform: scale(0.97);
 }
 
 .icon-btn {
@@ -563,10 +563,6 @@ textarea:focus-visible {
   background: var(--surface-hover);
   color: var(--paper);
   border-color: var(--border-strong);
-}
-
-.icon-btn:active:not(:disabled) {
-  transform: scale(0.97);
 }
 
 .btn-full {
@@ -590,14 +586,14 @@ textarea:disabled {
   color: var(--paper);
   border: 1px solid var(--border);
   font-size: 1rem;
-  transition: border-color 160ms var(--ease-spring), background-color 160ms var(--ease-spring);
+  transition: border-color var(--motion-feedback) var(--motion-ease);
 }
 
 .form-input::placeholder {
   color: var(--subtle);
 }
 
-.form-input:hover:not(:disabled) {
+.form-input:is(:hover, :focus):not(:disabled) {
   border-color: var(--border-strong);
 }
 
@@ -630,6 +626,14 @@ textarea:disabled {
 
 .admin-view[hidden] {
   display: none !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-view.is-active:not([hidden]) {
+    --motion-travel: 6px;
+    --motion-start-scale: 1;
+    animation: mostar-arrive var(--motion-reveal) var(--motion-ease);
+  }
 }
 
 .portal-toast {
@@ -768,7 +772,7 @@ textarea:disabled {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  transition: background-color 160ms var(--ease-spring);
+  transition: background-color var(--motion-feedback) var(--motion-ease);
 }
 
 .ops-item:last-child {
@@ -886,16 +890,11 @@ textarea:disabled {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: background-color 160ms var(--ease-spring), color 160ms var(--ease-spring), border-color 160ms var(--ease-spring), transform 60ms ease-out;
 }
 
 .filter-tab:hover {
   background: var(--surface-hover);
   color: var(--paper);
-}
-
-.filter-tab:active {
-  transform: scale(0.97);
 }
 
 .filter-tab.is-active {
@@ -944,7 +943,7 @@ textarea:disabled {
 }
 
 .admin-table tbody tr {
-  transition: background-color 140ms var(--ease-spring);
+  transition: background-color var(--motion-feedback) var(--motion-ease);
 }
 
 .admin-table tbody tr:hover {
@@ -1123,7 +1122,8 @@ textarea:disabled {
   border-radius: var(--radius-control);
   background: var(--canvas);
   border: 1px solid var(--border);
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color var(--motion-feedback) var(--motion-ease),
+    background-color var(--motion-feedback) var(--motion-ease);
 }
 
 .admin-tray-row.is-selected {
@@ -1577,12 +1577,16 @@ textarea:disabled {
 @media (max-width: 1023px) {
   .admin-sidebar {
     transform: translate3d(-100%, 0, 0);
+    visibility: hidden;
+    pointer-events: none;
     width: var(--sidebar-width) !important;
     box-shadow: var(--shadow-overlay);
   }
 
   .admin-layout.is-drawer-open .admin-sidebar {
     transform: translate3d(0, 0, 0);
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .sidebar-backdrop {
@@ -1598,6 +1602,17 @@ textarea:disabled {
 
   .ops-split-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .admin-sidebar {
+    transition: transform var(--motion-feedback) var(--motion-ease),
+      visibility 0s var(--motion-feedback);
+  }
+
+  .admin-layout.is-drawer-open .admin-sidebar {
+    transition: transform var(--motion-reveal) var(--motion-ease), visibility 0s;
   }
 }
 
@@ -1646,11 +1661,6 @@ textarea:disabled {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
-}
-
-@keyframes loginFadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 /* =========================================================
@@ -1741,7 +1751,6 @@ textarea:disabled {
   gap: 12px;
   font-size: 12.5px;
   color: var(--paper);
-  animation: loginFadeIn 200ms ease;
 }
 
 .active-session-info {
@@ -1766,7 +1775,6 @@ textarea:disabled {
   text-decoration: none;
   font-size: 12px;
   white-space: nowrap;
-  transition: color 150ms ease;
 }
 
 .active-session-link:hover {
@@ -1812,6 +1820,11 @@ textarea:disabled {
   color: var(--subtle);
   pointer-events: none;
   z-index: 2;
+  transition: color var(--motion-feedback) var(--motion-ease);
+}
+
+.input-with-icon:focus-within .field-icon {
+  color: var(--accent);
 }
 
 .input-with-icon .form-input {
@@ -1835,7 +1848,6 @@ textarea:disabled {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  transition: color 140ms ease;
   z-index: 2;
 }
 
@@ -1876,7 +1888,6 @@ textarea:disabled {
   align-items: flex-start;
   gap: 10px;
   line-height: 1.4;
-  animation: loginFadeIn 180ms ease;
 }
 
 .login-alert[hidden],
@@ -1932,7 +1943,9 @@ textarea:disabled {
   color: var(--muted);
   text-align: center;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background-color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease);
 }
 
 .quick-credentials-hint:hover {
@@ -1969,7 +1982,6 @@ textarea:disabled {
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
-  transition: color 140ms ease;
 }
 
 .login-back-link:hover {
@@ -1988,6 +2000,123 @@ textarea:disabled {
 @media (max-width: 480px) {
   .login-card-container {
     padding: 28px 20px;
+  }
+
+  .input-with-icon.password-wrap .form-input {
+    padding-right: 52px;
+  }
+
+  .password-toggle-btn {
+    right: 4px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .login-back-link {
+    min-height: 44px;
+  }
+
+  .remember-label {
+    position: relative;
+    min-height: 44px;
+  }
+
+  .remember-label input[type="checkbox"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .remember-label span {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .remember-label span::before {
+    content: "";
+    box-sizing: border-box;
+    width: 15px;
+    height: 15px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+  }
+
+  .remember-label input:checked + span::before {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  .remember-label input:checked + span::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--ink);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  .remember-label input:focus-visible + span::before {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-card-container,
+  :is(.active-session-banner, .login-alert, .form-error-msg):not([hidden]) {
+    --motion-travel: 6px;
+    --motion-start-scale: 1;
+    animation: mostar-arrive var(--motion-reveal) var(--motion-ease);
+  }
+
+  @supports (transition-behavior: allow-discrete) {
+    :is(.overlay-backdrop, .portal-toast, .sidebar-backdrop) {
+      opacity: 1;
+      transition: opacity var(--motion-reveal) var(--motion-ease),
+        display var(--motion-reveal);
+      transition-behavior: allow-discrete;
+    }
+
+    :is(.overlay-backdrop, .portal-toast, .sidebar-backdrop)[hidden] {
+      opacity: 0;
+      pointer-events: none;
+      transition-duration: var(--motion-feedback);
+    }
+
+    .modal-dialog {
+      --overlay-offset: translateY(8px) scale(0.99);
+    }
+
+    .drawer-panel {
+      --overlay-offset: translateX(min(10vw, 36px));
+    }
+
+    .overlay-backdrop > :is(.modal-dialog, .drawer-panel) {
+      transform: none;
+      transition: transform var(--motion-reveal) var(--motion-ease);
+    }
+
+    .overlay-backdrop[hidden] > :is(.modal-dialog, .drawer-panel) {
+      transform: var(--overlay-offset);
+      transition-duration: var(--motion-feedback);
+    }
+
+    @starting-style {
+      :is(.overlay-backdrop, .portal-toast, .sidebar-backdrop) {
+        opacity: 0;
+      }
+
+      .overlay-backdrop > :is(.modal-dialog, .drawer-panel) {
+        transform: var(--overlay-offset);
+      }
+    }
   }
 }
 
