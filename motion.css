@@ -1,0 +1,45 @@
+:root {
+  --motion-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --motion-reveal: 240ms;
+  --motion-feedback: 160ms;
+  --motion-press: 60ms;
+}
+
+@keyframes mostar-arrive {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--motion-travel, 8px), 0) scale(var(--motion-start-scale, 0.985));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+:where(.suite-preview-card, .cal-day, .crud-card-confirm)[data-motion-enter] {
+  --motion-travel: 5px;
+  animation: mostar-arrive var(--motion-feedback) var(--motion-ease) both;
+}
+
+:where(button, a[href], summary, input, select, textarea) {
+  transition:
+    background-color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease),
+    transform var(--motion-press) ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled), a[href], summary):active {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

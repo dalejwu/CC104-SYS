@@ -2,9 +2,11 @@
   const section = document.querySelector(".cinema-scroll");
   const root = document.documentElement;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const track = document.querySelector(".sights-track") || document.querySelector(".suites-hover-container");
-  const isHoverRevealGrid = Boolean(document.querySelector(".suites-hover-container"));
-  const originalCards = Array.from(document.querySelectorAll(".suite-hover-card"));
+  const suiteScene = document.getElementById("suites");
+  const bazaarScene = document.querySelector(".story-panel-bazaar");
+  const storyLinks = [...document.querySelectorAll(".site-nav a[data-scroll-to]")];
+  const sceneStops = storyLinks.map((link) => Number(link.dataset.scrollTo));
+  const suiteCards = suiteScene.querySelector(".suites-hover-container");
 
   let targetMouseX = 0;
   let targetMouseY = 0;
@@ -12,11 +14,13 @@
   let mouseY = 0;
   let targetScroll = 0;
   let smoothScroll = 0;
+  let storyStart = 0;
+  let storyLength = 0;
+  let suitesStart = 0;
+  let previousFrame = 0;
+  let activeScene = -1;
   let initialized = false;
   let rafPending = false;
-  let sightCards = [];
-  const originalSightCount = originalCards.length;
-  let activeSight = originalSightCount;
 
   const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
   const smoothstep = (e0, e1, v) => {
@@ -29,52 +33,79 @@
     const exit = smoothstep(c, d, s);
     return { enter, exit, active: enter * (1 - exit) };
   };
-  const getScrollDistance = () =>
-    clamp(
-      -section.getBoundingClientRect().top,
-      0,
-      section.offsetHeight - window.innerHeight
-    );
+  function measureStory() {
+    storyStart = section.getBoundingClientRect().top + window.scrollY;
+    storyLength = Math.max(0, section.offsetHeight - window.innerHeight);
+    suitesStart = suiteScene.getBoundingClientRect().top + window.scrollY;
+  }
 
-  function update() {
+  function scrollToScene(index, animate = false) {
+    window.scrollTo({
+      top: index === 3 ? suitesStart : storyStart + clamp(sceneStops[index], 0, storyLength),
+      behavior: animate && !reduceMotion.matches ? "smooth" : "instant",
+    });
+  }
+
+  function restoreSceneFromHash() {
+    const hash = window.location.hash || "#cinema";
+    const index = storyLinks.findIndex((link) => link.hash === hash);
+    if (index !== -1) scrollToScene(index);
+  }
+
+  function setSceneInteractive(element, interactive, fallbackLink) {
+    if (!element || element.inert === !interactive) return;
+    if (!interactive && element.contains(document.activeElement)) {
+      fallbackLink?.focus({ preventScroll: true });
+    }
+    element.inert = !interactive;
+  }
+
+  function update(timestamp) {
     rafPending = false;
 
-    targetScroll = getScrollDistance();
+    const elapsed = timestamp - previousFrame;
+    const frameRatio = elapsed > 0 && elapsed < 70 ? elapsed / (1000 / 60) : 1;
+    previousFrame = timestamp;
+    targetScroll = clamp(window.scrollY - storyStart, 0, storyLength);
     if (!initialized || reduceMotion.matches) {
       smoothScroll = targetScroll;
       initialized = true;
     } else {
-      smoothScroll = lerp(smoothScroll, targetScroll, 0.14);
+      smoothScroll = lerp(smoothScroll, targetScroll, 1 - 0.86 ** frameRatio);
     }
     if (Math.abs(smoothScroll - targetScroll) < 0.08) {
       smoothScroll = targetScroll;
     }
 
-    mouseX = lerp(mouseX, targetMouseX, 0.12);
-    mouseY = lerp(mouseY, targetMouseY, 0.12);
+    mouseX = lerp(mouseX, targetMouseX, 1 - 0.88 ** frameRatio);
+    mouseY = lerp(mouseY, targetMouseY, 1 - 0.88 ** frameRatio);
 
     const effMouseX = reduceMotion.matches ? 0 : mouseX;
     const effMouseY = reduceMotion.matches ? 0 : mouseY;
 
-    const frame2 = segmentInOut(smoothScroll, 560, 900, 1300, 1620);
-    const frame3 = segmentInOut(smoothScroll, 1760, 2140, 2540, 2700);
-    const progress = clamp(smoothScroll / 2700);
-    const introExit = smoothstep(90, 650, smoothScroll);
-    const sightsEnterRaw = smoothstep(2760, 3560, smoothScroll);
-    const sightsEnter = Math.pow(sightsEnterRaw, 1.55);
+    const suitesVisible = window.scrollY >= suitesStart - window.innerHeight * 0.35;
+    const scene = suitesVisible ? 3 : smoothScroll < 730 ? 0 : smoothScroll < 1950 ? 1 : 2;
+    const pose = reduceMotion.matches ? sceneStops[scene] : smoothScroll;
+    if (scene !== activeScene) {
+      activeScene = scene;
+      storyLinks.forEach((link, index) => {
+        if (index === scene) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    }
+    const frame2 = segmentInOut(pose, 560, 900, 1300, 1620);
+    const frame3 = segmentInOut(pose, 1760, 2140, 2540, 2790);
+    const progress = clamp(pose / 2700);
+    const introExit = smoothstep(90, 650, pose);
     const blurActive = clamp(frame2.active + frame3.active);
     const frame2Opacity = frame2.active * (1 - frame3.enter);
     const splitDrift = Math.pow(frame2.enter, 1.5);
     const panel2Opacity = frame2.active * (1 - frame2.exit);
-    const panel3Opacity = frame3.active * (1 - frame3.exit);
+    const panel3Opacity = frame3.active;
     const backScale =
       0.76 + progress * 0.2 + frame2.enter * 0.18 + frame3.enter * 0.16;
     const sharedHeroY = progress * -74;
     const sharedHeroScale = progress * 0.23;
-    const sightsScreenTop =
-      Math.min(180, Math.max(96, window.innerHeight * 0.15)) - 30;
-    const sightsParentTop =
-      window.innerHeight - (window.innerHeight - sightsScreenTop) / backScale;
 
     root.style.setProperty("--mx", effMouseX.toFixed(4));
     root.style.setProperty("--my", effMouseY.toFixed(4));
@@ -180,27 +211,14 @@
       `calc(-50% + ${(-frame3.exit * 86 + (1 - frame3.enter) * 58).toFixed(2)}px)`
     );
 
-    root.style.setProperty("--sights-opacity", sightsEnter.toFixed(4));
-    root.style.setProperty(
-      "--sights-visibility",
-      sightsEnter > 0.01 ? "visible" : "hidden"
-    );
-    root.style.setProperty("--sights-y", "0px");
-    root.style.setProperty(
-      "--sights-enter-x",
-      `${((1 - sightsEnter) * 420).toFixed(3)}vw`
-    );
-    root.style.setProperty("--sights-scale", (1 / backScale).toFixed(4));
-    root.style.setProperty("--sights-top", `${sightsParentTop.toFixed(2)}px`);
-    root.style.setProperty(
-      "--sights-screen-top",
-      `${sightsScreenTop.toFixed(2)}px`
-    );
+    setSceneInteractive(bazaarScene, panel3Opacity >= 0.6, storyLinks[2]);
 
     if (
       Math.abs(smoothScroll - targetScroll) > 0.08 ||
-      Math.abs(mouseX - targetMouseX) > 0.001 ||
-      Math.abs(mouseY - targetMouseY) > 0.001
+      (!reduceMotion.matches && (
+        Math.abs(mouseX - targetMouseX) > 0.001 ||
+        Math.abs(mouseY - targetMouseY) > 0.001
+      ))
     ) {
       requestTick();
     }
@@ -213,121 +231,15 @@
     }
   }
 
-  function updateSightSlider() {
-    if (!sightCards.length || !track) return;
-    if (isHoverRevealGrid) {
-      sightCards.forEach((card, idx) => {
-        const isActive = idx === activeSight;
-        card.classList.toggle("is-active", isActive);
-        card.classList.toggle("is-selected", isActive);
-        const btn = card.querySelector(".suite-hover-btn");
-        if (btn && !card.classList.contains("is-maintenance")) {
-          btn.textContent = "Reserve Suite";
-        }
-      });
-      return;
-    }
-    const cardWidth = sightCards[0].offsetWidth;
-    const gap = parseFloat(window.getComputedStyle(track).columnGap || "0");
-    root.style.setProperty(
-      "--sights-shift",
-      `${-(cardWidth + gap) * activeSight}px`
-    );
-    sightCards.forEach((card, idx) => {
-      card.classList.toggle("is-active", idx === activeSight);
-    });
-  }
-
-  function selectSightCard(card) {
-    const index = Number(card.dataset.sightIndex);
-    if (Number.isFinite(index)) {
-      activeSight = index;
-      updateSightSlider();
-    }
-    const suiteCode = card.dataset.suiteCode;
-    if (suiteCode) {
-      openBookingModal(suiteCode);
-    }
-  }
-
-  function jumpSightSlider(i) {
-    if (!track || isHoverRevealGrid) return;
-    track.classList.add("is-jumping");
-    activeSight = i;
-    updateSightSlider();
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        track.classList.remove("is-jumping");
-      });
-    });
-  }
-
-  function normalizeSightSlider() {
-    if (isHoverRevealGrid) return;
-    if (activeSight >= originalSightCount * 2) {
-      jumpSightSlider(activeSight - originalSightCount);
-    } else if (activeSight < originalSightCount) {
-      jumpSightSlider(activeSight + originalSightCount);
-    }
-  }
-
-  function setupSightSlider() {
-    if (!track || !originalSightCount) return;
-    if (isHoverRevealGrid) {
-      sightCards = Array.from(track.querySelectorAll(".suite-hover-card"));
-      sightCards.forEach((card, cardIndex) => {
-        card.dataset.sightIndex = String(cardIndex);
-        
-        card.addEventListener("click", () => selectSightCard(card));
-
-        const btn = card.querySelector(".suite-hover-btn");
-        if (btn) {
-          btn.addEventListener("click", (event) => {
-            event.stopPropagation();
-            const suiteCode = card.dataset.suiteCode || "stari-most";
-            openBookingModal(suiteCode);
-          });
-        }
-
-        card.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectSightCard(card);
-          }
-        });
-      });
-      activeSight = -1;
-      updateSightSlider();
-      return;
-    }
-    track.replaceChildren();
-    for (let setIndex = 0; setIndex < 3; setIndex += 1) {
-      originalCards.forEach((card, cardIndex) => {
-        const clone = card.cloneNode(true);
-        clone.dataset.sightIndex = String(
-          setIndex * originalSightCount + cardIndex
-        );
-        clone.addEventListener("click", () => selectSightCard(clone));
-        clone.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectSightCard(clone);
-          }
-        });
-        track.appendChild(clone);
-      });
-    }
-    sightCards = Array.from(track.querySelectorAll(".sight-card"));
-    activeSight = originalSightCount;
-    track.addEventListener("transitionend", normalizeSightSlider);
-    updateSightSlider();
-  }
-
   /* =========================================================
      Guest Sanctuary Portal Controller (Multi-Suite + Occupancy Calendar)
      ========================================================= */
   const crudBackdrop = document.getElementById("crud-backdrop");
   const crudModal = document.querySelector(".crud-modal");
+  const bookingBody = crudModal.querySelector(".crud-body");
+  const modalTitle = document.getElementById("crud-modal-title");
+  const bookingFooter = document.getElementById("booking-footer");
+  const bookingFooterStay = document.getElementById("booking-footer-stay");
   const openHeaderBtn = document.getElementById("open-bookings-header");
   const openPanelBtn = document.getElementById("open-crud-panel-btn");
   const closeCrudBtn = document.getElementById("crud-close-btn");
@@ -343,21 +255,27 @@
   const guestPhoneInput = document.getElementById("guest-phone");
   const guestEmailInput = document.getElementById("guest-email");
   const suiteSelectionGrid = document.getElementById("suite-selection-grid");
-  const trayCapacityBadgeEl = document.getElementById("tray-capacity-badge");
+  const selectedSuiteList = document.getElementById("selected-suite-list");
+  const availableSuiteList = document.getElementById("available-suite-list");
+  const suiteAlternatives = document.getElementById("suite-alternatives");
+  const suiteAlternativesLabel = document.getElementById("suite-alternatives-label");
 
   const checkInInput = document.getElementById("check-in");
   const checkOutInput = document.getElementById("check-out");
   const guestCountInput = document.getElementById("guest-count");
-  const bookingStatusInput = document.getElementById("booking-status");
   const guestNotesInput = document.getElementById("guest-notes");
   const feedbackEl = document.getElementById("crud-feedback");
+  const bookingListFeedback = document.getElementById("booking-list-feedback");
+  const calendarFeedback = document.getElementById("calendar-feedback");
+  const calendarSelectionError = document.getElementById("calendar-selection-error");
   const submitBtn = document.getElementById("crud-submit-btn");
   const cancelEditBtn = document.getElementById("crud-cancel-edit");
 
   // Calendar & Time elements
   const calCheckinDisplay = document.getElementById("cal-checkin-display");
   const calCheckoutDisplay = document.getElementById("cal-checkout-display");
-  const calNightsBadge = document.getElementById("cal-nights-badge");
+  const calDatePhaseButtons = [...document.querySelectorAll("[data-date-phase]")];
+  const calInstruction = document.getElementById("cal-instruction");
   const calPrevMonthBtn = document.getElementById("cal-prev-month");
   const calNextMonthBtn = document.getElementById("cal-next-month");
   const calMonthLabel = document.getElementById("cal-month-label");
@@ -365,6 +283,7 @@
 
   // Billing breakdown elements
   const billingItemsList = document.getElementById("billing-items-list");
+  const billingBreakdown = document.getElementById("billing-breakdown");
   const billingTotalSum = document.getElementById("billing-total-sum");
 
   // Receipt elements
@@ -374,19 +293,22 @@
   const receiptDetails = document.getElementById("receipt-details");
   const receiptEmailBanner = document.getElementById("receipt-email-banner");
   const receiptCopyBtn = document.getElementById("receipt-copy-btn");
+  const receiptCopyStatus = document.getElementById("receipt-copy-status");
   const receiptPrintBtn = document.getElementById("receipt-print-btn");
   const receiptViewBookingsBtn = document.getElementById("receipt-view-bookings-btn");
   const receiptBookAnotherBtn = document.getElementById("receipt-book-another-btn");
 
   // Suite Preview Elements
   const suitePreviewContainer = document.getElementById("suite-preview-container");
-  const previewSuitesCount = document.getElementById("preview-suites-count");
+  const receiptCloseBtn = document.getElementById("receipt-close-btn");
+  const receiptTitle = document.getElementById("receipt-card-title");
 
   // My Bookings Tab elements
   const searchInput = document.getElementById("booking-search");
-  const filterSelect = document.getElementById("booking-filter");
+  const clearBookingFiltersBtn = document.getElementById("clear-booking-filters");
+  const retryBookingsBtn = document.getElementById("retry-bookings-btn");
+  const bookingLoadingEl = document.getElementById("bookings-loading");
   const statsEl = document.getElementById("booking-stats");
-  const guestCountBadge = document.getElementById("guest-booking-count");
   const bookingListEl = document.getElementById("booking-list");
   const emptyStateEl = document.getElementById("bookings-empty-state");
   const emptyBookBtn = document.getElementById("empty-book-btn");
@@ -479,10 +401,21 @@
     }
   };
 
-  const STORAGE_KEY_GUEST_REFS = "mostar_guest_reservation_refs";
-  let csrfToken = "";
+  const suitesWithLocalPhotos = new Set(Object.keys(SUITE_INFO));
+  let bookingSession;
+  let portalOpener;
+  let portalVersion = 0;
   let cachedBookings = [];
-  let fullBookingsCache = [];
+  let bookingListRequestId = 0;
+  let bookingSearchTimer;
+  let activeBookingStatus = "All";
+  let pendingCancellationId = null;
+  let cancellingBookingId = null;
+  let lastBookingStats;
+  let bookingNotice;
+  let renderedBookingQuery;
+  let renderedBookingMarkup = "";
+  let catalogLoaded = false;
 
   // Multi-Suite Booking Tray state
   let selectedTray = [{ suite_code: "stari-most", guests_allocated: 2 }];
@@ -493,46 +426,62 @@
   let calYear = nowInit.getFullYear();
   let calMonth = nowInit.getMonth();
   let occupiedDateSet = new Set();
-  let occupiedRanges = [];
+  let occupiedRequestId = 0;
+  let availabilityKey = "";
+  let availabilityState = "";
   let selectingPhase = "checkin";
-
-  function getMyReservationRefs() {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_GUEST_REFS);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function addMyReservationRef(refCode) {
-    if (!refCode) return;
-    try {
-      const refs = getMyReservationRefs();
-      if (!refs.includes(refCode)) {
-        refs.push(refCode);
-        localStorage.setItem(STORAGE_KEY_GUEST_REFS, JSON.stringify(refs));
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  function removeMyReservationRef(refCode) {
-    if (!refCode) return;
-    try {
-      let refs = getMyReservationRefs();
-      refs = refs.filter((r) => r !== refCode);
-      localStorage.setItem(STORAGE_KEY_GUEST_REFS, JSON.stringify(refs));
-    } catch {
-      // ignore
-    }
-  }
+  let calendarFocusDate = "";
+  const calendarDateLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "UTC" });
+  const stayDateLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
   function escapeHtml(value) {
-    const div = document.createElement("div");
-    div.textContent = String(value ?? "");
-    return div.innerHTML;
+    const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    return String(value ?? "").replace(/[&<>"']/g, (character) => escapes[character]);
+  }
+
+  function suiteImageUrl(value) {
+    try {
+      const url = new URL(value, document.baseURI);
+      if (url.protocol === "https:" || (url.protocol === "http:" && url.origin === window.location.origin)) {
+        return url.href;
+      }
+    } catch {
+      // Fall back to a bundled suite image.
+    }
+    return "assets/suites/stari_most_suite.jpg";
+  }
+
+  function getBookingSession() {
+    if (!bookingSession) {
+      bookingSession = fetch("api.php?action=csrf_token", { headers: { Accept: "application/json" } })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok || !data.csrf_token) {
+            throw new Error(data.error || "Unable to start a booking session.");
+          }
+          return data.csrf_token;
+        })
+        .catch((error) => {
+          bookingSession = undefined;
+          throw error;
+        });
+    }
+    return bookingSession;
+  }
+
+  async function postBookingChange(action, payload) {
+    const send = (token) => fetch(`api.php?action=${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": token },
+      body: JSON.stringify(payload),
+    });
+    const session = getBookingSession();
+    const response = await send(await session);
+    if (response.status !== 403) return response;
+
+    // CSRF rejections happen before a write. Renew the session and try once.
+    if (bookingSession === session) bookingSession = undefined;
+    return send(await getBookingSession());
   }
 
   function getCombinedMaxGuests() {
@@ -542,15 +491,28 @@
     }, 0);
   }
 
+  function isSuiteBookable(code) {
+    return Object.hasOwn(SUITE_INFO, code) && SUITE_INFO[code].is_available !== false;
+  }
+
+  function selectDefaultSuite(preferredCode) {
+    const code = isSuiteBookable(preferredCode) ? preferredCode : Object.keys(SUITE_INFO).find(isSuiteBookable);
+    const guests = code ? Math.min(2, SUITE_INFO[code].max_guests) : 1;
+    selectedTray = code ? [{ suite_code: code, guests_allocated: guests }] : [];
+    focusedSuiteCode = code || "";
+    guestCountInput.value = String(guests);
+  }
+
   function syncAllocationsToTotalGuests() {
-    const totalG = Math.max(1, Number(guestCountInput ? guestCountInput.value : 2));
+    const totalG = Math.max(selectedTray.length, Number(guestCountInput.value || 1));
     let rem = totalG;
     selectedTray.forEach((item, idx) => {
       const maxG = SUITE_INFO[item.suite_code]?.max_guests || 4;
       if (idx === selectedTray.length - 1) {
         item.guests_allocated = Math.min(maxG, Math.max(1, rem));
       } else {
-        item.guests_allocated = Math.min(maxG, Math.max(1, Math.min(item.guests_allocated || 2, rem)));
+        const remainingSuites = selectedTray.length - idx - 1;
+        item.guests_allocated = Math.min(maxG, Math.max(1, Math.min(item.guests_allocated || 2, rem - remainingSuites)));
       }
       rem = Math.max(0, rem - item.guests_allocated);
     });
@@ -570,89 +532,87 @@
   }
 
   function renderBookingTray() {
-    const combinedMax = getCombinedMaxGuests();
-    const suiteWord = selectedTray.length === 1 ? "Suite" : "Suites";
-    const totalAllocated = selectedTray.reduce((s, i) => s + Number(i.guests_allocated || 1), 0);
-    const extraTotal = Math.max(0, totalAllocated - combinedMax);
+    const standardCapacity = getCombinedMaxGuests();
+    const guestTotal = selectedTray.reduce((total, item) => total + item.guests_allocated, 0);
+    const maxGuests = Math.min(25, standardCapacity + selectedTray.length * 10);
 
-    if (trayCapacityBadgeEl) {
-      if (extraTotal > 0) {
-        trayCapacityBadgeEl.textContent = `${selectedTray.length} ${suiteWord} · ${totalAllocated} Guests (Std ${combinedMax} + ${extraTotal} Extra)`;
-      } else {
-        trayCapacityBadgeEl.textContent = `${selectedTray.length} ${suiteWord} · Max ${combinedMax} Guests (+up to ${selectedTray.length * 10} Extra)`;
-      }
-    }
-    if (guestCountInput) {
-      guestCountInput.max = String(combinedMax + selectedTray.length * 10);
-    }
+    guestCountInput.min = String(Math.max(1, selectedTray.length));
+    guestCountInput.max = String(Math.max(1, maxGuests));
+    billingBreakdown.hidden = !selectedTray.length;
 
-    if (suiteSelectionGrid) {
-      suiteSelectionGrid.innerHTML = Object.entries(SUITE_INFO)
-        .map(([code, info]) => {
-          const selectedItem = selectedTray.find((i) => i.suite_code === code);
-          const isSelected = Boolean(selectedItem);
-          const isFocused = (code === focusedSuiteCode);
-          const alloc = selectedItem ? Number(selectedItem.guests_allocated || 1) : Math.min(2, info.max_guests);
-          const maxG = info.max_guests;
-          const maxAllowed = maxG + 10; // Allow exceeding capacity by up to +10 extra guests (rollaway beds)
-          const extraG = Math.max(0, alloc - maxG);
-          const canRemove = selectedTray.length > 1;
+    const focusedControl = document.activeElement.closest("[data-tray-action]");
+    const focusedCode = focusedControl?.closest("[data-suite-tile]")?.dataset.suiteTile;
+    const focusedAction = focusedControl?.dataset.trayAction;
+    const selectedTiles = [];
+    const availableTiles = [];
+    Object.entries(SUITE_INFO).forEach(([code, info]) => {
+      const item = selectedTray.find((entry) => entry.suite_code === code);
+      const selected = Boolean(item);
+      const available = isSuiteBookable(code);
+      const isFocused = selected && code === focusedSuiteCode;
+      const safeCode = escapeHtml(code);
+      const safeName = escapeHtml(info.name);
+      const allocation = item?.guests_allocated || 1;
+      const extras = Math.max(0, allocation - info.max_guests);
+      const occupancy = selected ? `Sleeps ${info.max_guests}` : `Up to ${info.max_guests} guests`;
+      const meta = available ? `€${info.rate.toFixed(2)} / night · ${occupancy}` : "Under maintenance";
+      const action = selected
+        ? `<button type="button" class="suite-tile-view-btn" data-view-suite="${safeCode}" data-tray-action="view" aria-label="View ${safeName} details" aria-pressed="${isFocused}">Details</button>
+           <button type="button" class="suite-tile-remove-btn" data-remove-suite="${safeCode}" data-tray-action="remove" aria-label="Remove ${safeName}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`
+        : `<button type="button" class="suite-tile-add-btn" data-select-suite="${safeCode}" data-tray-action="add" aria-label="Add ${safeName}" ${available ? "" : "disabled"}>Add</button>`;
 
-          if (isSelected) {
-            return `
-              <div class="suite-tile is-selected ${isFocused ? "is-focused-suite" : ""}" data-suite-tile="${escapeHtml(code)}" role="button" tabindex="0" title="Click to view ${escapeHtml(info.name)} in calendar">
-                <div class="suite-tile-header">
-                  <div class="suite-tile-badge-check" aria-hidden="true">✓</div>
-                  <div class="suite-tile-text">
-                    <strong class="suite-tile-title">${escapeHtml(info.name)}</strong>
-                    <span class="suite-tile-meta">€${info.rate.toFixed(2)}/nt · Standard: up to ${info.max_guests} guests</span>
-                  </div>
-                  <div class="suite-tile-status-col">
-                    ${isFocused ? '<span class="suite-tile-active-badge">Active in Calendar</span>' : '<span class="suite-tile-switch-hint">Click to view in calendar</span>'}
-                    ${canRemove ? `<button type="button" class="suite-tile-remove-btn" data-remove-suite="${escapeHtml(code)}" aria-label="Remove ${escapeHtml(info.name)}" title="Remove suite">×</button>` : ''}
-                  </div>
-                </div>
-
-                <div class="suite-tile-footer">
-                  <div class="suite-stepper">
-                    <span class="stepper-label">Guests</span>
-                    <button type="button" class="stepper-btn" data-step-suite="${escapeHtml(code)}" data-delta="-1" aria-label="Decrease guests" ${alloc <= 1 ? "disabled" : ""}>−</button>
-                    <span class="stepper-val tabular">${alloc}</span>
-                    <button type="button" class="stepper-btn" data-step-suite="${escapeHtml(code)}" data-delta="1" aria-label="Increase guests" ${alloc >= maxAllowed ? "disabled" : ""}>+</button>
-                  </div>
-                  ${extraG > 0 ? `<span class="suite-rollaway-badge">⚠️ +${extraG} Extra Bedding (+€${(extraG * 35).toFixed(0)}/nt)</span>` : ''}
-                </div>
+      const markup = `
+        <div class="suite-tile ${selected ? "is-selected" : "is-unselected"} ${isFocused ? "is-focused-suite" : ""}" data-suite-tile="${safeCode}">
+          <div class="suite-tile-header">
+            <img class="suite-tile-photo" src="${escapeHtml(suiteImageUrl(info.photo))}" alt="" width="56" height="48" loading="lazy" decoding="async">
+            <div class="suite-tile-text">
+              <strong class="suite-tile-title">${safeName}</strong>
+              <span class="suite-tile-meta">${meta}</span>
+            </div>
+            <div class="suite-tile-controls">${action}</div>
+          </div>
+          ${selected ? `
+            <div class="suite-tile-footer">
+              <div class="suite-stepper">
+                <span class="stepper-label">Guests</span>
+                <button type="button" class="stepper-btn" data-step-suite="${safeCode}" data-delta="-1" data-tray-action="fewer" aria-label="Fewer guests in ${safeName}" ${allocation <= 1 ? "disabled" : ""}>−</button>
+                <span class="stepper-val tabular" aria-live="polite">${allocation}</span>
+                <button type="button" class="stepper-btn" data-step-suite="${safeCode}" data-delta="1" data-tray-action="more" aria-label="More guests in ${safeName}" ${allocation >= info.max_guests + 10 || guestTotal >= 25 ? "disabled" : ""}>+</button>
               </div>
-            `;
-          } else {
-            return `
-              <div class="suite-tile is-unselected" data-suite-tile="${escapeHtml(code)}" role="button" tabindex="0" title="Click to select ${escapeHtml(info.name)}">
-                <div class="suite-tile-header">
-                  <div class="suite-tile-badge-add" aria-hidden="true">+</div>
-                  <div class="suite-tile-text">
-                    <strong class="suite-tile-title">${escapeHtml(info.name)}</strong>
-                    <span class="suite-tile-meta">€${info.rate.toFixed(2)}/nt · Up to ${info.max_guests} guests</span>
-                  </div>
-                  <button type="button" class="suite-tile-add-btn" data-select-suite="${escapeHtml(code)}">+ Add</button>
-                </div>
-              </div>
-            `;
-          }
-        })
-        .join("");
-    }
+              ${extras ? `<span class="suite-rollaway-badge">${extras} extra bedding · €${extras * 35} / night</span>` : ""}
+            </div>` : ""}
+        </div>`;
+      (selected ? selectedTiles : availableTiles).push(markup);
+    });
+    selectedSuiteList.innerHTML = selectedTiles.join("");
+    availableSuiteList.innerHTML = availableTiles.join("");
+    suiteAlternatives.hidden = !availableTiles.length;
+    suiteAlternativesLabel.textContent = selectedTiles.length ? "Add another suite" : "Choose a suite";
+    if (!selectedTiles.length || focusedAction === "remove") suiteAlternatives.open = true;
 
+    if (focusedCode) {
+      const tile = suiteSelectionGrid.querySelector(`[data-suite-tile="${CSS.escape(focusedCode)}"]`);
+      const replacement = tile?.querySelector(`[data-tray-action="${focusedAction}"]:enabled`)
+        || tile?.querySelector("button:enabled");
+      const focusTarget = replacement || suiteSelectionGrid.querySelector("button:enabled");
+      focusTarget?.focus({ preventScroll: focusedAction !== "add" && focusedAction !== "remove" });
+    }
     updatePricePreview();
     updateSuitePreview();
   }
 
   function addSuiteToTray(suiteCode) {
-    if (!suiteCode || !SUITE_INFO[suiteCode]) return;
+    if (!isSuiteBookable(suiteCode)) return;
     const exists = selectedTray.find((i) => i.suite_code === suiteCode);
     if (!exists) {
+      const remainingGuests = 25 - selectedTray.reduce((sum, item) => sum + item.guests_allocated, 0);
+      if (remainingGuests < 1) {
+        showFeedback("Reduce the guest count before adding another suite.", true);
+        return;
+      }
       selectedTray.push({
         suite_code: suiteCode,
-        guests_allocated: Math.min(2, SUITE_INFO[suiteCode].max_guests),
+        guests_allocated: Math.min(2, remainingGuests, SUITE_INFO[suiteCode].max_guests),
       });
       focusedSuiteCode = suiteCode;
       const totalAllocated = selectedTray.reduce((s, i) => s + Number(i.guests_allocated || 1), 0);
@@ -667,33 +627,13 @@
   }
 
   function removeSuiteFromTray(suiteCode) {
-    if (selectedTray.length <= 1) return;
     selectedTray = selectedTray.filter((i) => i.suite_code !== suiteCode);
-    if (focusedSuiteCode === suiteCode && selectedTray[0]) {
-      focusedSuiteCode = selectedTray[0].suite_code;
+    if (focusedSuiteCode === suiteCode) {
+      focusedSuiteCode = selectedTray[0]?.suite_code || "";
     }
-    const combinedMax = getCombinedMaxGuests();
-    if (guestCountInput && Number(guestCountInput.value) > combinedMax) {
-      guestCountInput.value = String(combinedMax);
-    }
-    syncAllocationsToTotalGuests();
+    guestCountInput.value = String(Math.max(1, selectedTray.reduce((sum, item) => sum + item.guests_allocated, 0)));
     renderBookingTray();
     fetchOccupiedDatesForTray();
-  }
-
-  function toggleSuiteInTray(suiteCode) {
-    if (!suiteCode || !SUITE_INFO[suiteCode]) return;
-    const exists = selectedTray.some((i) => i.suite_code === suiteCode);
-    if (exists) {
-      if (selectedTray.length > 1) {
-        removeSuiteFromTray(suiteCode);
-      } else {
-        focusedSuiteCode = suiteCode;
-        renderBookingTray();
-      }
-    } else {
-      addSuiteToTray(suiteCode);
-    }
   }
 
   /* =========================================================
@@ -725,8 +665,10 @@
     const base = new Date();
     base.setHours(0, 0, 0, 0);
     for (let offset = minStartDaysAhead; offset < 120; offset += 1) {
-      const start = new Date(base.getTime() + offset * 86400000);
-      const end = new Date(start.getTime() + stayNights * 86400000);
+      const start = new Date(base);
+      start.setDate(start.getDate() + offset);
+      const end = new Date(start);
+      end.setDate(end.getDate() + stayNights);
       const sIso = formatIsoDate(start);
       const eIso = formatIsoDate(end);
       if (!hasOccupiedBetween(sIso, eIso)) {
@@ -744,44 +686,42 @@
   }
 
   async function fetchOccupiedDatesForTray() {
-    const activeCode = focusedSuiteCode || (selectedTray[0] ? selectedTray[0].suite_code : "stari-most");
+    const requestId = ++occupiedRequestId;
+    const selectedCodes = selectedTray.map((item) => item.suite_code).join(",");
     const excludeId = Number(bookingIdInput ? bookingIdInput.value : 0);
+    const key = `${selectedCodes}:${excludeId}`;
+    if (key !== availabilityKey) {
+      occupiedDateSet = new Set();
+      availabilityState = "loading";
+      availabilityKey = key;
+    }
+    renderOccupancyCalendar();
+    if (!selectedCodes) return;
+
     try {
+      await getBookingSession();
+      if (requestId !== occupiedRequestId) return;
       const res = await fetch(
-        `api.php?action=occupied_dates&suites=${encodeURIComponent(activeCode)}&exclude_id=${excludeId}`,
+        `api.php?action=occupied_dates&suites=${encodeURIComponent(selectedCodes)}&exclude_id=${excludeId}`,
         { headers: { Accept: "application/json" } }
       );
       const data = await res.json();
-      if (res.ok && data.ok) {
-        if (data.csrf_token) csrfToken = data.csrf_token;
-        occupiedDateSet = new Set(Array.isArray(data.occupied_dates) ? data.occupied_dates : []);
-        occupiedRanges = Array.isArray(data.ranges) ? data.ranges : [];
-
-        // If current selected range overlaps newly loaded occupied dates, auto-advance to clean dates
-        if (
-          checkInInput &&
-          checkOutInput &&
-          checkInInput.value &&
-          checkOutInput.value &&
-          !excludeId &&
-          hasOccupiedBetween(checkInInput.value, checkOutInput.value)
-        ) {
-          const nextClean = findNextAvailableRange(1, 2);
-          checkInInput.value = nextClean.checkIn;
-          checkOutInput.value = nextClean.checkOut;
-          calYear = nextClean.year;
-          calMonth = nextClean.month;
-        }
-        renderOccupancyCalendar();
-        updatePricePreview();
-      }
+      if (requestId !== occupiedRequestId) return;
+      if (!res.ok || !data.ok || !Array.isArray(data.occupied_dates)) throw new Error("Availability unavailable.");
+      occupiedDateSet = new Set(data.occupied_dates);
+      availabilityState = "ready";
     } catch {
-      renderOccupancyCalendar();
+      if (requestId !== occupiedRequestId) return;
+      occupiedDateSet = new Set();
+      availabilityState = "error";
     }
+    renderOccupancyCalendar();
+    updatePricePreview();
   }
 
   function renderOccupancyCalendar() {
     if (!calDaysGrid || !calMonthLabel) return;
+    const hadDayFocus = calDaysGrid.contains(document.activeElement);
     if (!Number.isFinite(calYear) || !Number.isFinite(calMonth)) {
       const now = new Date();
       calYear = now.getFullYear();
@@ -793,11 +733,31 @@
       "July", "August", "September", "October", "November", "December"
     ];
     calMonthLabel.textContent = `${monthNames[calMonth]} ${calYear}`;
+    const inVal = checkInInput ? checkInInput.value : "";
+    const outVal = checkOutInput ? checkOutInput.value : "";
 
     const activeSuite = SUITE_INFO[focusedSuiteCode] || SUITE_INFO["stari-most"];
     const calFocusNameEl = document.getElementById("cal-focused-suite-name");
     if (calFocusNameEl) {
-      calFocusNameEl.textContent = activeSuite.name;
+      if (selectedTray.length > 1) {
+        calFocusNameEl.textContent = `${selectedTray.length} selected suites`;
+      } else {
+        calFocusNameEl.textContent = selectedTray.length ? activeSuite.name : "No suites selected";
+      }
+    }
+    if (calendarFeedback) {
+      let message = "";
+      if (!selectedTray.length) {
+        message = "Select a suite to see its availability.";
+      } else if (availabilityState === "loading") {
+        message = "Checking availability…";
+      } else if (availabilityState === "error") {
+        message = "The calendar could not refresh. Availability will be checked when you submit.";
+      } else if (inVal && outVal && hasOccupiedBetween(inVal, outVal)) {
+        message = "The selected stay includes occupied nights. Choose different dates or suites.";
+      }
+      calendarFeedback.hidden = !message;
+      calendarFeedback.textContent = message;
     }
 
     const firstOfMonth = new Date(calYear, calMonth, 1);
@@ -806,11 +766,11 @@
     const startWeekday = (firstOfMonth.getDay() + 6) % 7;
 
     const todayIso = formatIsoDate(new Date());
-    const inVal = checkInInput ? checkInInput.value : "";
-    const outVal = checkOutInput ? checkOutInput.value : "";
 
-    if (calCheckinDisplay) calCheckinDisplay.textContent = inVal || "Select date";
-    if (calCheckoutDisplay) calCheckoutDisplay.textContent = outVal || "Select date";
+    if (calCheckinDisplay) calCheckinDisplay.textContent = inVal ? stayDateLabel.format(new Date(inVal)) : "Select date";
+    if (calCheckoutDisplay) calCheckoutDisplay.textContent = outVal ? stayDateLabel.format(new Date(outVal)) : "Select date";
+    calDatePhaseButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.datePhase === selectingPhase)));
+    calInstruction.textContent = selectingPhase === "checkout" ? "Choose a check-out date" : "Choose a check-in date";
 
     const cells = [];
     for (let i = 0; i < startWeekday; i += 1) {
@@ -830,40 +790,50 @@
       if (isSelected) classes.push("is-selected");
       if (isInRange) classes.push("is-in-range");
 
-      const disabledAttr = isPast ? `disabled aria-disabled="true"` : "";
-      const titleText = isOccupied
-        ? `Occupied on ${dateIso}`
-        : `Select ${dateIso}`;
+      const disabledAttr = isPast || !selectedTray.length ? `disabled aria-disabled="true"` : "";
+      const states = [
+        calendarDateLabel.format(new Date(dateIso)),
+        dateIso === inVal ? "Check-in" : "",
+        dateIso === outVal ? "Check-out" : "",
+        isInRange ? "Within selected stay" : "",
+        isOccupied ? "Booked night" : "",
+      ].filter(Boolean).join(", ");
 
       cells.push(
-        `<button type="button" class="${classes.join(" ")}" data-cal-date="${dateIso}" title="${escapeHtml(titleText)}" ${disabledAttr}>${day}</button>`
+        `<button type="button" class="${classes.join(" ")}" data-cal-date="${dateIso}" aria-label="${escapeHtml(states)}" aria-pressed="${isSelected}" tabindex="-1" ${disabledAttr}>${day}</button>`
       );
     }
 
     calDaysGrid.innerHTML = cells.join("");
+    const enabledDays = [...calDaysGrid.querySelectorAll("button:enabled")];
+    const focusDay = enabledDays.find((day) => day.dataset.calDate === calendarFocusDate)
+      || enabledDays.find((day) => day.dataset.calDate === inVal)
+      || enabledDays[0];
+    if (focusDay) {
+      focusDay.tabIndex = 0;
+      if (hadDayFocus) focusDay.focus({ preventScroll: true });
+    }
+  }
+
+  function showCalendarSelectionError(message = "") {
+    calendarSelectionError.hidden = !message;
+    calendarSelectionError.textContent = message;
   }
 
   function handleCalendarDateClick(dateIso) {
     if (!dateIso || !checkInInput || !checkOutInput) return;
     clearFeedback();
+    showCalendarSelectionError();
 
     const currentIn = checkInInput.value;
-    const currentOut = checkOutInput.value;
-
-    if (selectingPhase === "checkin" || !currentIn || dateIso <= currentIn) {
+    if (selectingPhase === "checkin" || !currentIn) {
       if (occupiedDateSet.has(dateIso)) {
-        showFeedback(`Check-in unavailable on ${dateIso}: one or more selected suites are already reserved.`, true);
+        showCalendarSelectionError("Check-in is unavailable on this date. Choose another night.");
         return;
       }
       checkInInput.value = dateIso;
-      // Find next day if unoccupied
-      const nextDayObj = new Date(Date.parse(dateIso) + 86400000);
-      const nextDayIso = nextDayObj.toISOString().slice(0, 10);
-      if (!occupiedDateSet.has(nextDayIso)) {
-        checkOutInput.value = nextDayIso;
-      } else {
-        checkOutInput.value = "";
-      }
+      // Checkout day is outside the stay, so it can also be another guest's check-in.
+      checkOutInput.value = new Date(Date.parse(dateIso) + 86400000).toISOString().slice(0, 10);
       selectingPhase = "checkout";
       renderOccupancyCalendar();
       updatePricePreview();
@@ -871,11 +841,9 @@
     }
 
     // Selecting check-out date strictly after check-in
-    if (hasOccupiedBetween(currentIn, dateIso)) {
-      showFeedback(
-        `Cannot select ${dateIso} for check-out because one or more chosen suites are occupied during that stay range.`,
-        true
-      );
+    if (dateIso <= currentIn || hasOccupiedBetween(currentIn, dateIso)) {
+      showCalendarSelectionError(dateIso <= currentIn ? "Choose a check-out date after check-in."
+        : "This stay includes a booked night. Choose an earlier check-out or change check-in.");
       return;
     }
 
@@ -888,92 +856,102 @@
   function setActiveTab(tab) {
     clearFeedback();
     const isBook = tab === "book";
-    if (crudModal) {
-      crudModal.setAttribute("data-active-tab", tab);
-    }
-    const modalTitleEl = document.getElementById("crud-modal-title");
-    if (modalTitleEl) {
-      modalTitleEl.textContent = isBook ? "Guest Room Booking" : "My Stays & Reservations";
-    }
-    if (tabBookBtn && tabManageBtn) {
-      tabBookBtn.classList.toggle("is-active", isBook);
-      tabBookBtn.setAttribute("aria-selected", isBook ? "true" : "false");
-      tabManageBtn.classList.toggle("is-active", !isBook);
-      tabManageBtn.setAttribute("aria-selected", !isBook ? "true" : "false");
+    const changed = crudModal.dataset.activeTab !== tab;
+    if (changed) portalVersion += 1;
+    crudModal.dataset.activeTab = tab;
+    modalTitle.textContent = isBook ? "Book your stay" : "My bookings";
+    for (const [button, selected] of [[tabBookBtn, isBook], [tabManageBtn, !isBook]]) {
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
     }
 
-    if (viewBookRoom && viewMyBookings) {
-      if (isBook) {
-        viewBookRoom.classList.add("is-active");
-        viewBookRoom.hidden = false;
-        viewMyBookings.classList.remove("is-active");
-        viewMyBookings.hidden = true;
-        renderOccupancyCalendar();
-        updateSuitePreview(false);
-      } else {
-        viewBookRoom.classList.remove("is-active");
-        viewBookRoom.hidden = true;
-        viewMyBookings.classList.add("is-active");
-        viewMyBookings.hidden = false;
-        loadBookings();
-      }
+    viewBookRoom.hidden = !isBook;
+    viewBookRoom.classList.toggle("is-active", isBook);
+    viewMyBookings.hidden = isBook;
+    viewMyBookings.classList.toggle("is-active", !isBook);
+    bookingFooter.hidden = !isBook;
+    bookingBody.scrollTop = 0;
+    if (changed && crudBackdrop.open) emphasizeChange(isBook ? viewBookRoom : viewMyBookings);
+
+    if (isBook) {
+      setBookingCancellation();
+      renderOccupancyCalendar();
+      updateSuitePreview();
+    } else {
+      loadBookings();
     }
+    showBookingNotice();
+  }
+
+  function revealBookingControl(control, animate = false) {
+    if (!control) return;
+    const position = control.getBoundingClientRect();
+    const viewport = bookingBody.getBoundingClientRect();
+    control.focus({ preventScroll: true });
+    if (!animate && position.top >= viewport.top + 6 && position.bottom <= viewport.bottom - 6) return;
+    const top = position.top - viewport.top + bookingBody.scrollTop;
+    bookingBody.scrollTo({ top: Math.max(0, top - 20), behavior: animate && !reduceMotion.matches ? "smooth" : "instant" });
   }
 
   function updateSuitePreview() {
-    if (!suitePreviewContainer) return;
-
-    if (previewSuitesCount) {
-      previewSuitesCount.textContent = String(selectedTray.length);
+    const focusedItem = selectedTray.find((item) => item.suite_code === focusedSuiteCode) || selectedTray[0];
+    if (!focusedItem) {
+      suitePreviewContainer.innerHTML = '<p class="preview-empty">Choose a suite to see room details.</p>';
+      return;
     }
+    const code = focusedItem.suite_code;
+    const info = SUITE_INFO[code];
+    const active = document.activeElement;
+    const activeSwitch = suitePreviewContainer.contains(active) ? active.dataset.previewSuite : "";
+    const activeAmenities = suitePreviewContainer.contains(active) && active.matches(".preview-amenities summary");
+    const activeTitle = suitePreviewContainer.contains(active) && active.matches(".preview-title");
+    const oldCard = suitePreviewContainer.querySelector(".suite-preview-card");
+    const amenitiesOpen = oldCard?.dataset.suiteCode === code && Boolean(oldCard.querySelector(".preview-amenities[open]"));
+    const switcher = selectedTray.length > 1 ? `
+      <div class="preview-suite-switcher" role="group" aria-label="Selected suite details">
+        ${selectedTray.map(({ suite_code }) => `<button type="button" data-preview-suite="${escapeHtml(suite_code)}" aria-pressed="${suite_code === code}">${escapeHtml(SUITE_INFO[suite_code].name)}</button>`).join("")}
+      </div>` : "";
 
-    const cardsHtml = selectedTray.map((item) => {
-      const code = item.suite_code;
-      const info = SUITE_INFO[code] || SUITE_INFO["stari-most"];
-      const isFocused = (code === focusedSuiteCode);
-      const alloc = Number(item.guests_allocated || 1);
-      const maxG = info.max_guests;
-      const extraG = Math.max(0, alloc - maxG);
-
-      return `
-        <div class="suite-preview-card ${isFocused ? "is-focused-suite" : ""}" data-preview-suite="${escapeHtml(code)}" role="button" tabindex="0" title="Click to edit ${escapeHtml(info.name)} in calendar">
-          <div class="preview-photo-frame">
-            <img class="preview-photo" src="${info.photo}" alt="${escapeHtml(info.name)} luxury interior photograph" />
-            <span class="preview-dimensions-badge">${escapeHtml(info.dimensions)}</span>
+    suitePreviewContainer.innerHTML = `
+      ${switcher}
+      <article class="suite-preview-card" data-suite-code="${escapeHtml(code)}">
+        <div class="preview-photo-frame">
+          <img class="preview-photo" src="${escapeHtml(suiteImageUrl(info.photo))}" alt="${escapeHtml(info.name)} interior" width="640" height="400" decoding="async">
+        </div>
+        <div class="preview-content">
+          <div>
+            <span class="preview-kicker">${escapeHtml(info.kicker.split("·")[0].trim())}</span>
+            <h3 class="preview-title" tabindex="-1">${escapeHtml(info.name)}</h3>
           </div>
-          <div class="preview-badge-row">
-            <span class="preview-kicker">${escapeHtml(info.kicker)}</span>
-            <span class="preview-capacity">${escapeHtml(info.capacity)}</span>
-          </div>
-          <div class="preview-header">
-            <h4 class="preview-title">${escapeHtml(info.name)}</h4>
-            <img class="preview-pin" src="${info.pin}" alt="" width="54" height="54" />
+          <div class="preview-rate-row">
+            <span>Up to ${info.max_guests} guests</span>
+            <span class="tabular"><strong>€${info.rate.toFixed(2)}</strong> / night</span>
           </div>
           <p class="preview-desc">${escapeHtml(info.desc)}</p>
-
-          ${extraG > 0 ? `
-            <div style="margin: 6px 0 10px; padding: 7px 11px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(217, 119, 6, 0.3); font-size: 11.5px; color: #b45309; font-weight: 600;">
-              ✨ Configured for ${alloc} guests (+${extraG} rollaway bedding & amenities · €${(extraG * 35).toFixed(2)}/nt).
-            </div>
-          ` : ''}
-
-          <div class="preview-perks-title">Signature Suite Amenities</div>
-          <ul class="preview-perks">
-            ${(info.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("")}
-          </ul>
-
-          <div class="preview-pricing-callout">
-            <span class="callout-label">Direct Suite Rate</span>
-            <span class="callout-val tabular">€${info.rate.toFixed(2)} / night</span>
-          </div>
+          ${info.perks?.length ? `
+            <details class="preview-amenities" ${amenitiesOpen ? "open" : ""}>
+              <summary>Amenities</summary>
+              <ul class="preview-perks">${info.perks.map((perk) => `<li>${escapeHtml(perk)}</li>`).join("")}</ul>
+            </details>` : ""}
         </div>
-      `;
-    }).join("");
+      </article>`;
 
-    suitePreviewContainer.innerHTML = cardsHtml;
+    if (oldCard && oldCard.dataset.suiteCode !== code && crudBackdrop.open && !viewBookRoom.hidden) {
+      emphasizeChange(suitePreviewContainer.querySelector(".suite-preview-card"));
+    }
+    if (activeSwitch) {
+      suitePreviewContainer.querySelector(`[data-preview-suite="${CSS.escape(activeSwitch)}"]`)?.focus({ preventScroll: true });
+    } else if (activeAmenities) {
+      suitePreviewContainer.querySelector(".preview-amenities summary")?.focus({ preventScroll: true });
+    } else if (activeTitle) {
+      suitePreviewContainer.querySelector(".preview-title")?.focus({ preventScroll: true });
+    }
   }
 
   function setDefaultDates() {
+    selectingPhase = "checkin";
+    showCalendarSelectionError();
     const cleanRange = findNextAvailableRange(3, 2);
     if (checkInInput) checkInInput.value = cleanRange.checkIn;
     if (checkOutInput) checkOutInput.value = cleanRange.checkOut;
@@ -986,16 +964,32 @@
   }
 
   function showFeedback(message, isError = false) {
-    if (!feedbackEl) return;
-    feedbackEl.hidden = false;
-    feedbackEl.textContent = message;
-    feedbackEl.className = `crud-feedback ${isError ? "is-error" : "is-success"}`;
+    const region = viewMyBookings.hidden ? feedbackEl : bookingListFeedback;
+    if (!region) return;
+    delete region.dataset.refreshError;
+    region.hidden = false;
+    region.textContent = message;
+    region.className = `crud-feedback ${isError ? "is-error" : "is-success"}`;
   }
 
   function clearFeedback() {
-    if (!feedbackEl) return;
-    feedbackEl.hidden = true;
-    feedbackEl.textContent = "";
+    for (const region of [feedbackEl, bookingListFeedback]) {
+      if (!region) continue;
+      delete region.dataset.refreshError;
+      region.hidden = true;
+      region.textContent = "";
+    }
+  }
+
+  function showBookingNotice() {
+    if (!bookingNotice || crudModal.hidden) return;
+    showFeedback(bookingNotice.message, bookingNotice.isError);
+    bookingNotice = undefined;
+  }
+
+  function reportBookingResult(message, isError = false) {
+    bookingNotice = { message, isError };
+    if (crudBackdrop.open) showBookingNotice();
   }
 
   function updatePricePreview() {
@@ -1011,10 +1005,6 @@
       nights = 1;
     } else {
       nights = Math.max(1, Math.round((outTime - inTime) / 86400000));
-    }
-
-    if (calNightsBadge) {
-      calNightsBadge.textContent = `${nights} night${nights === 1 ? "" : "s"}`;
     }
 
     let grandTotal = 0;
@@ -1037,9 +1027,9 @@
         const extraFee = extraG * 35.00 * nights;
         grandTotal += extraFee;
         lines.push(`
-          <div class="billing-line" style="color: #b45309; font-weight: 500;">
-            <span>↳ ${escapeHtml(info.name)} Extra Bedding (${extraG} guest${extraG > 1 ? "s" : ""} × ${nights} nt × €35.00)</span>
-            <span class="tabular" style="color: #b45309;">€${extraFee.toFixed(2)}</span>
+          <div class="billing-line">
+            <span>${escapeHtml(info.name)} extra bedding (${extraG} × ${nights} nights × €35.00)</span>
+            <span class="tabular">€${extraFee.toFixed(2)}</span>
           </div>
         `);
       }
@@ -1051,6 +1041,11 @@
     if (billingTotalSum) {
       billingTotalSum.textContent = `€${grandTotal.toFixed(2)}`;
     }
+    const suiteCount = selectedTray.length;
+    const guestTotal = selectedTray.reduce((sum, item) => sum + Number(item.guests_allocated || 1), 0);
+    bookingFooterStay.hidden = !suiteCount || !validDates;
+    bookingFooterStay.textContent = bookingFooterStay.hidden ? "" :
+      `${suiteCount} ${suiteCount === 1 ? "suite" : "suites"} · ${nights} ${nights === 1 ? "night" : "nights"} · ${guestTotal} ${guestTotal === 1 ? "guest" : "guests"}`;
 
     if (!validDates && checkOutInput.value) {
       showFeedback("Check-out date must be at least one day after check-in.", true);
@@ -1060,7 +1055,7 @@
   function applySuitesData(suites) {
     if (!Array.isArray(suites) || !suites.length) return;
 
-    const container = document.querySelector(".suites-hover-container");
+    const container = suiteCards;
 
     suites.forEach((s) => {
       const code = s.suite_code;
@@ -1100,110 +1095,72 @@
         SUITE_INFO[code].desc = newDesc;
         SUITE_INFO[code].max_guests = newMax;
         SUITE_INFO[code].capacity = `Max ${newMax} Guests`;
-        if (galleryArr[0]) SUITE_INFO[code].photo = galleryArr[0];
+        if (galleryArr[0] && !suitesWithLocalPhotos.has(code)) SUITE_INFO[code].photo = galleryArr[0];
         if (amenitiesArr.length) SUITE_INFO[code].perks = amenitiesArr;
         SUITE_INFO[code].is_available = newAvail;
       }
 
       // Dynamically create front-page showcase card if a new suite was added by Admin
       if (container && !container.querySelector(`.suite-hover-card[data-suite-code="${CSS.escape(code)}"]`)) {
-        const info = SUITE_INFO[code];
-        const wingSub = info.kicker.split("·")[0].trim() || "Heritage Wing";
-        const perkPills = (info.perks || []).slice(0, 2)
-          .map((p) => `<span class="suite-perk-pill">${escapeHtml(p)}</span>`)
-          .join("");
-        const article = document.createElement("article");
-        article.className = "suite-hover-card";
-        article.setAttribute("role", "listitem");
-        article.setAttribute("tabindex", "0");
-        article.setAttribute("data-suite-code", code);
-        article.setAttribute("data-rate", String(info.rate));
-        article.style.backgroundImage = `url('${info.photo}')`;
-        article.dataset.sightIndex = String(container.querySelectorAll(".suite-hover-card").length);
-        article.innerHTML = `
-          <div class="suite-hover-overlay" aria-hidden="true"></div>
-          <div class="suite-hover-top">
-            <span class="suite-hover-rate">€${Math.round(info.rate)}/nt</span>
-            <span class="suite-hover-guests">Up to ${info.max_guests} Guests</span>
-          </div>
+        const card = document.createElement("li");
+        card.className = "suite-hover-card";
+        card.dataset.suiteCode = code;
+        card.innerHTML = `
+          <div class="suite-hover-media"><img alt="" width="840" height="480" loading="lazy" decoding="async"></div>
           <div class="suite-hover-content">
-            <p class="suite-hover-subtitle">${escapeHtml(wingSub)}</p>
-            <h3 class="suite-hover-title" title="${escapeHtml(info.name)}">${escapeHtml(info.name)}</h3>
-            <p class="suite-hover-desc">${escapeHtml(info.desc)}</p>
-            <div class="suite-hover-perks-row" aria-label="Suite perks">${perkPills}</div>
-            <button type="button" class="suite-hover-btn">Reserve Suite</button>
-          </div>
-        `;
-        article.addEventListener("click", () => selectSightCard(article));
-        const newBtn = article.querySelector(".suite-hover-btn");
-        if (newBtn) {
-          newBtn.addEventListener("click", (event) => {
-            event.stopPropagation();
-            openBookingModal(code);
-          });
-        }
-        article.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectSightCard(article);
-          }
-        });
-        container.appendChild(article);
+            <h3 class="suite-hover-title"></h3>
+            <div class="suite-hover-meta"><span class="suite-hover-subtitle"></span><span class="suite-hover-guests"></span></div>
+            <p class="suite-hover-desc"></p>
+            <div class="suite-hover-footer">
+              <span class="suite-hover-rate"></span>
+              <button type="button" class="suite-hover-btn">Reserve suite</button>
+            </div>
+          </div>`;
+        container.appendChild(card);
       }
     });
 
-    if (container) {
-      container.classList.toggle("has-many-suites", suites.length > 5);
-      if (isHoverRevealGrid) {
-        sightCards = Array.from(container.querySelectorAll(".suite-hover-card"));
-      }
-    }
-
-    // 1. Update front-page showcase cards (.suite-hover-card, .sight-card)
-    const cards = document.querySelectorAll(".suite-hover-card, .sight-card");
+    const cards = suiteCards.querySelectorAll(".suite-hover-card");
     cards.forEach((card) => {
       const code = card.dataset.suiteCode || card.getAttribute("data-suite-code");
       if (!code || !SUITE_INFO[code]) return;
       const info = SUITE_INFO[code];
 
-      card.dataset.rate = String(info.rate);
-      card.setAttribute("data-rate", String(info.rate));
-
-      const rateEl = card.querySelector(".suite-hover-rate, .sight-rate");
-      if (rateEl) {
-        rateEl.textContent = `€${Math.round(info.rate)}/nt`;
+      const image = card.querySelector(".suite-hover-media img");
+      const photo = suiteImageUrl(info.photo);
+      if (image.src !== photo) image.src = photo;
+      const rate = card.querySelector(".suite-hover-rate");
+      if (rate) {
+        const rateText = Number.isInteger(info.rate) ? info.rate : info.rate.toFixed(2);
+        rate.innerHTML = `€${rateText} <small>/ night</small>`;
       }
 
-      const guestsEl = card.querySelector(".suite-hover-guests, .sight-guests");
-      if (guestsEl) {
-        guestsEl.textContent = `Up to ${info.max_guests} Guests`;
-      }
+      const guests = card.querySelector(".suite-hover-guests");
+      if (guests) guests.textContent = `Up to ${info.max_guests} guests`;
+      const name = card.querySelector(".suite-hover-title");
+      if (name) name.textContent = info.name;
+      const wing = card.querySelector(".suite-hover-subtitle");
+      if (wing) wing.textContent = info.kicker.split("·")[0].trim();
+      const description = card.querySelector(".suite-hover-desc");
+      if (description) description.textContent = info.desc;
 
-      const titleEl = card.querySelector(".suite-hover-title, .sight-title");
-      if (titleEl) {
-        titleEl.textContent = info.name;
-        titleEl.title = info.name;
-      }
-
-      const subtitleEl = card.querySelector(".suite-hover-subtitle, .sight-subtitle");
-      const subText = subtitleEl ? subtitleEl.textContent.trim() : (info.kicker ? info.kicker.split("·")[0].trim() : "");
-      card.setAttribute("aria-label", `${info.name}, ${subText}, €${Math.round(info.rate)}/nt`);
-
-      const btn = card.querySelector(".suite-hover-btn");
-      if (info.is_available === false) {
-        card.classList.add("is-maintenance");
-        if (btn) {
-          btn.textContent = "Under Maintenance";
-          btn.setAttribute("aria-disabled", "true");
-        }
-      } else {
-        card.classList.remove("is-maintenance");
-        if (btn) {
-          btn.textContent = "Reserve Suite";
-          btn.removeAttribute("aria-disabled");
-        }
+      const available = isSuiteBookable(code);
+      card.classList.toggle("is-maintenance", !available);
+      const button = card.querySelector(".suite-hover-btn");
+      if (button) {
+        button.disabled = !available;
+        button.textContent = available ? "Reserve suite" : "Under maintenance";
+        button.setAttribute("aria-label", available ? `Reserve suite: ${info.name}` : `Under maintenance: ${info.name}`);
       }
     });
+
+    if (!catalogLoaded) {
+      catalogLoaded = true;
+      if (!crudBackdrop.open && selectedTray.some((item) => !isSuiteBookable(item.suite_code))) {
+        selectDefaultSuite("stari-most");
+        fetchOccupiedDatesForTray();
+      }
+    }
 
     // 2. Re-render modal tray & tiles
     renderBookingTray();
@@ -1217,7 +1174,7 @@
 
   function populateReceiptCard(bookingObj, emailBannerText = "") {
     if (!bookingObj) return;
-    const refCode = bookingObj.booking_ref || "MST-7821";
+    const refCode = bookingObj.booking_ref || "";
     const nights = Number(bookingObj.total_nights || bookingObj.nights || 1);
     const guests = Number(bookingObj.total_guests || bookingObj.guests || 2);
     const items = Array.isArray(bookingObj.items) && bookingObj.items.length
@@ -1237,11 +1194,12 @@
 
     if (receiptRefCode) receiptRefCode.textContent = refCode;
     if (receiptMsg) {
-      receiptMsg.textContent = `We are preparing ${items.length > 1 ? `your ${items.length} reserved suites` : "your suite"} above the Neretva.`;
+      receiptMsg.textContent = bookingObj.status
+        ? `Booking status · ${bookingObj.status}` : "Keep your reference for check-in.";
     }
     if (receiptEmailBanner) {
       receiptEmailBanner.textContent =
-        emailBannerText || `Confirmation folio dispatched to ${bookingObj.guest_email || "guest email"} & archived for printing.`;
+        emailBannerText || "You can print or save this reservation record.";
     }
 
     if (receiptDetails) {
@@ -1252,9 +1210,9 @@
           const sub = Number(it.subtotal || rate * nights).toFixed(2);
           return `
             <tr>
-              <td><strong>${escapeHtml(sName)}</strong></td>
+              <th scope="row">${escapeHtml(sName)}</th>
               <td class="num">${Number(it.guests_allocated || 1)}</td>
-              <td class="num">€${rate} × ${nights} nt</td>
+              <td class="num">€${rate}</td>
               <td class="num"><strong>€${sub}</strong></td>
             </tr>
           `;
@@ -1262,21 +1220,24 @@
         .join("");
 
       receiptDetails.innerHTML = `
-        <div><strong>Guest:</strong> ${escapeHtml(bookingObj.guest_name)} &nbsp;|&nbsp; <strong>Contact:</strong> ${escapeHtml(bookingObj.guest_email)}${bookingObj.guest_phone ? ` · ${escapeHtml(bookingObj.guest_phone)}` : ""}</div>
-        <div><strong>Stay Dates:</strong> ${escapeHtml(bookingObj.check_in)} → ${escapeHtml(bookingObj.check_out)} &nbsp;|&nbsp; ${nights} night${nights === 1 ? "" : "s"} · ${guests} guest${guests === 1 ? "" : "s"}</div>
-        <table class="receipt-folio-table" aria-label="Itemized suite folio">
+        <dl class="receipt-stay-details">
+          <div><dt>Guest</dt><dd>${escapeHtml(bookingObj.guest_name)}</dd><dd>${escapeHtml(bookingObj.guest_email)}</dd>${bookingObj.guest_phone ? `<dd>${escapeHtml(bookingObj.guest_phone)}</dd>` : ""}</div>
+          <div><dt>Stay dates</dt><dd>${escapeHtml(stayDateLabel.format(new Date(bookingObj.check_in)))} – ${escapeHtml(stayDateLabel.format(new Date(bookingObj.check_out)))}</dd><dd>${nights} night${nights === 1 ? "" : "s"} · ${guests} guest${guests === 1 ? "" : "s"}</dd></div>
+        </dl>
+        <table class="receipt-folio-table">
+          <caption>Suite charges</caption>
           <thead>
             <tr>
-              <th>Suite Sanctuary</th>
-              <th class="num">Guests</th>
-              <th class="num">Nightly Rate</th>
-              <th class="num">Subtotal</th>
+              <th scope="col">Suite</th>
+              <th scope="col" class="num">Guests</th>
+              <th scope="col" class="num">Per night</th>
+              <th scope="col" class="num">Subtotal</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
           <tfoot>
             <tr>
-              <td colspan="3"><strong>Total Settled Folio (Breakfast &amp; Taxes Included)</strong></td>
+              <td colspan="3"><strong>Reservation total</strong></td>
               <td class="num"><strong>€${total}</strong></td>
             </tr>
           </tfoot>
@@ -1286,255 +1247,295 @@
   }
 
   function resetFormToCreate(preselectedSuite = "") {
-    if (receiptCard) {
-      receiptCard.classList.remove("is-visible");
-      receiptCard.hidden = true;
-    }
-    if (crudModal) {
-      crudModal.classList.remove("is-fading-out");
-      crudModal.hidden = false;
-    }
-    if (bookingForm) bookingForm.hidden = false;
-
-    if (bookingIdInput) bookingIdInput.value = "";
-    if (bookingStatusInput) bookingStatusInput.value = "Confirmed";
-    if (formModeTitle) formModeTitle.textContent = "Reserve Your Suite";
-    if (submitBtn) submitBtn.textContent = "Confirm Suite Reservation";
-    if (cancelEditBtn) cancelEditBtn.hidden = true;
-    if (guestNameInput) guestNameInput.value = "";
-    if (guestPhoneInput) guestPhoneInput.value = "";
-    if (guestEmailInput) guestEmailInput.value = "";
-
-    const initialCode = preselectedSuite && SUITE_INFO[preselectedSuite] ? preselectedSuite : "stari-most";
-    selectedTray = [{ suite_code: initialCode, guests_allocated: 2 }];
-    focusedSuiteCode = initialCode;
-    if (guestCountInput) guestCountInput.value = "2";
-    if (guestNotesInput) guestNotesInput.value = "";
+    portalVersion += 1;
+    bookingIdInput.value = "";
+    formModeTitle.textContent = "Choose your suites";
+    submitBtn.textContent = "Confirm reservation";
+    cancelEditBtn.hidden = true;
+    guestNameInput.value = "";
+    guestPhoneInput.value = "";
+    guestEmailInput.value = "";
+    guestNotesInput.value = "";
+    selectDefaultSuite(preselectedSuite || "stari-most");
     setDefaultDates();
-    renderBookingTray();
     fetchOccupiedDatesForTray();
   }
 
-  function openBookingModal(suiteCode = "", defaultTab = "book") {
-    clearFeedback();
-    if (receiptCard) {
-      receiptCard.classList.remove("is-visible");
-      receiptCard.hidden = true;
-    }
-    if (crudModal) {
-      crudModal.classList.remove("is-fading-out");
-      crudModal.hidden = false;
-    }
-    if (bookingForm) bookingForm.hidden = false;
+  function showBookingPanel(tab) {
+    receiptCard.classList.remove("is-visible");
+    receiptCard.hidden = true;
+    crudModal.hidden = false;
+    crudBackdrop.setAttribute("aria-labelledby", modalTitle.id);
+    setActiveTab(tab);
+  }
 
-    setActiveTab(defaultTab);
-    if (suiteCode && !bookingIdInput.value && SUITE_INFO[suiteCode]) {
-      selectedTray = [{ suite_code: suiteCode, guests_allocated: Math.min(2, SUITE_INFO[suiteCode].max_guests) }];
-      focusedSuiteCode = suiteCode;
+  function openBookingModal(suiteCode = "", defaultTab = "book", opener = document.activeElement) {
+    if (isSuiteBookable(suiteCode)) {
+      suiteAlternatives.open = false;
+      if (bookingIdInput.value) resetFormToCreate(suiteCode);
+      else selectDefaultSuite(suiteCode);
     }
+    showBookingPanel(defaultTab);
+    if (!crudBackdrop.open) {
+      portalOpener = opener;
+      portalVersion += 1;
+      crudBackdrop.showModal();
+      document.body.classList.add("booking-dialog-open");
+    }
+    modalTitle.focus({ preventScroll: true });
     renderBookingTray();
-    updateSuitePreview(false);
-    crudBackdrop.classList.add("is-open");
-    crudBackdrop.setAttribute("aria-hidden", "false");
-    renderOccupancyCalendar();
     fetchOccupiedDatesForTray();
-    loadBookings();
+    if (defaultTab === "book") loadBookings();
   }
 
   function closeBookingModal() {
-    crudBackdrop.classList.remove("is-open");
-    crudBackdrop.setAttribute("aria-hidden", "true");
-    if (receiptCard) {
-      receiptCard.classList.remove("is-visible");
-      receiptCard.hidden = true;
+    if (!crudBackdrop.open) return;
+    portalVersion += 1;
+    crudBackdrop.close();
+    document.body.classList.remove("booking-dialog-open");
+    if (portalOpener?.isConnected && !portalOpener.disabled && !portalOpener.closest("[inert]")) {
+      portalOpener.focus({ preventScroll: true });
     }
-    if (crudModal) {
-      crudModal.classList.remove("is-fading-out");
-      crudModal.hidden = false;
+    if (document.activeElement !== portalOpener) {
+      const fallback = suiteScene.contains(portalOpener) ? document.getElementById("suite-gallery-title") : openHeaderBtn;
+      fallback?.focus({ preventScroll: true });
     }
   }
 
-  function renderBookingList(bookings, stats, allUnfilteredBookings = null) {
-    const myRefs = getMyReservationRefs();
-    const rawAll = Array.isArray(allUnfilteredBookings)
-      ? allUnfilteredBookings
-      : (fullBookingsCache.length ? fullBookingsCache : (Array.isArray(bookings) ? bookings : []));
-    const rawList = Array.isArray(bookings) ? bookings : [];
+  function showBookingReceipt(booking, emailNote) {
+    populateReceiptCard(booking, emailNote);
+    receiptTitle.textContent = booking.status ? "Reservation receipt" : "Reservation confirmed";
+    receiptCard.hidden = false;
+    receiptCard.scrollTop = 0;
+    receiptCopyStatus.textContent = "";
+    receiptCard.classList.add("is-visible");
+    emphasizeChange(receiptCard);
+    crudBackdrop.setAttribute("aria-labelledby", receiptTitle.id);
+    crudModal.hidden = true;
+    receiptTitle.focus({ preventScroll: true });
+  }
 
-    const guestScopedAll = myRefs.length
-      ? rawAll.filter((b) => myRefs.includes(b.booking_ref))
-      : rawAll;
-    const guestScopedList = myRefs.length
-      ? rawList.filter((b) => myRefs.includes(b.booking_ref))
-      : rawList;
+  function emphasizeChange(element) {
+    if (reduceMotion.matches || element.hasAttribute("data-motion-enter")) return;
+    element.setAttribute("data-motion-enter", "");
+    const clear = (event) => {
+      if (event.target !== element || event.animationName !== "mostar-arrive") return;
+      element.removeAttribute("data-motion-enter");
+      element.removeEventListener("animationend", clear);
+      element.removeEventListener("animationcancel", clear);
+    };
+    element.addEventListener("animationend", clear);
+    element.addEventListener("animationcancel", clear);
+  }
 
-    cachedBookings = guestScopedList;
-    const totalCount = guestScopedAll.length;
-    const countConfirmed = guestScopedAll.filter((b) => b.status === "Confirmed").length;
-    const countCheckedIn = guestScopedAll.filter((b) => b.status === "Checked-In").length;
-    const countPending = guestScopedAll.filter((b) => b.status === "Pending").length;
+  function setBookingFilter(status) {
+    activeBookingStatus = status;
+    document.querySelectorAll(".booking-filter-pills [data-filter]").forEach((button) => {
+      const selected = button.dataset.filter === status;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+  }
 
-    if (guestCountBadge) guestCountBadge.textContent = String(totalCount);
-    if (statsEl) {
-      const activeFilter = filterSelect ? filterSelect.value : "All";
-      const filterLabel = activeFilter === "All" ? "" : ` (${activeFilter})`;
-      statsEl.textContent = `${cachedBookings.length}${filterLabel} of ${totalCount} stay${totalCount === 1 ? "" : "s"} reserved`;
+  function resetBookingFilters() {
+    searchInput.value = "";
+    setBookingFilter("All");
+  }
+
+  function setBookingCancellation(id = null) {
+    pendingCancellationId = id;
+    bookingListEl.querySelectorAll("[data-booking-id]").forEach((card) => {
+      const confirmation = card.querySelector(".crud-card-confirm");
+      if (!confirmation) return;
+      const expanded = Number(card.dataset.bookingId) === id;
+      card.querySelector("[data-delete-id]").setAttribute("aria-expanded", String(expanded));
+      confirmation.hidden = !expanded;
+    });
+  }
+
+  function showBookingsPlaceholder(kind, detail = "") {
+    const messages = {
+      empty: ["No bookings yet", "Stays booked in this browser appear here. Contact the front desk for other reservations."],
+      filtered: ["No matching bookings", "Try a different search or clear the status filter."],
+      failed: ["Bookings couldn’t load", "Try again to refresh your reservations."],
+    };
+    const [title, description] = messages[kind];
+    emptyStateEl.dataset.bookingState = kind;
+    emptyStateEl.querySelector("#empty-title").textContent = title;
+    emptyStateEl.querySelector("#empty-desc").textContent = detail || description;
+    emptyBookBtn.hidden = kind !== "empty";
+    clearBookingFiltersBtn.hidden = kind !== "filtered";
+    retryBookingsBtn.hidden = kind !== "failed";
+    const wasHidden = emptyStateEl.hidden;
+    emptyStateEl.hidden = false;
+    if (wasHidden && !viewMyBookings.hidden && !crudModal.hidden) emphasizeChange(emptyStateEl);
+  }
+
+  function bookingCardMarkup(item) {
+    const id = Number(item.id);
+    const canManage = item.status === "Confirmed" || item.status === "Pending";
+    const pending = pendingCancellationId === id;
+    const cancelling = cancellingBookingId === id;
+    const total = Number(item.total_price).toLocaleString("en-IE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const suites = Array.isArray(item.items) ? item.items : [];
+    const info = SUITE_INFO[item.suite_code];
+    const names = suites.map((suite) => suite.suite_name || SUITE_INFO[suite.suite_code]?.name).filter(Boolean);
+    const title = names.length ? names.join(" + ") : item.suite_name || info?.name || "Suite reservation";
+    const nights = Number(item.total_nights || item.nights);
+    const guests = Number(item.total_guests || item.guests);
+    const reference = escapeHtml(item.booking_ref || "");
+    const dateText = (date) => date ? escapeHtml(stayDateLabel.format(new Date(date))) : "";
+    const photo = suiteImageUrl(info?.photo || SUITE_INFO["stari-most"].photo);
+
+    return `
+      <article class="crud-card" data-booking-id="${id}" data-booking-ref="${reference}">
+        <div class="crud-card-icon-col"><img src="${escapeHtml(photo)}" alt="" width="200" height="250" loading="lazy" decoding="async"></div>
+        <div class="crud-card-main">
+          <div class="crud-card-head">
+            <span class="crud-status-tag" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+            <span class="crud-ref-badge tabular">${reference}</span>
+          </div>
+          <h3 class="crud-guest-name">${escapeHtml(title)}</h3>
+          <p class="crud-card-suite-meta">${escapeHtml(item.guest_name)} · ${nights} ${nights === 1 ? "night" : "nights"} · ${guests} ${guests === 1 ? "guest" : "guests"}</p>
+          <dl class="crud-card-timeline">
+            <div><dt>Check-in</dt><dd><time datetime="${escapeHtml(item.check_in)}">${dateText(item.check_in)}</time></dd></div>
+            <div><dt>Check-out</dt><dd><time datetime="${escapeHtml(item.check_out)}">${dateText(item.check_out)}</time></dd></div>
+            <div><dt>Stay total</dt><dd class="timeline-total">€${total}</dd></div>
+          </dl>
+          ${item.special_requests ? `<p class="crud-card-request">${escapeHtml(item.special_requests)}</p>` : ""}
+        </div>
+        <div class="crud-card-actions">
+          <button class="crud-btn-print" type="button" data-print-id="${id}">View receipt</button>
+          ${canManage ? `<button class="crud-btn-edit" type="button" data-edit-id="${id}">Edit booking</button>
+          <button class="crud-btn-delete" type="button" data-delete-id="${id}" aria-controls="cancel-booking-${id}" aria-expanded="${pending}">Cancel booking</button>` : ""}
+        </div>
+        ${canManage ? `<div class="crud-card-confirm" id="cancel-booking-${id}" ${pending ? "" : "hidden"}>
+          <p role="status">${cancelling ? "Cancelling your reservation…" : "Cancel this reservation? The suite will be released for these dates."}</p>
+          <button class="crud-btn-edit" type="button" data-keep-booking aria-disabled="${cancelling}">Keep booking</button>
+          <button class="crud-btn-delete" type="button" data-confirm-delete-id="${id}" aria-disabled="${cancelling}">Confirm cancellation</button>
+        </div>` : ""}
+      </article>`;
+  }
+
+  function renderBookingList(bookings, stats) {
+    cachedBookings = Array.isArray(bookings) ? bookings : [];
+    lastBookingStats = stats;
+    const totalCount = Number(stats?.total_count || 0);
+    const counts = {
+      "pill-count-all": totalCount,
+      "pill-count-confirmed": Number(stats?.confirmed_count || 0),
+      "pill-count-checkedin": Number(stats?.checked_in_count || 0),
+      "pill-count-pending": Number(stats?.pending_count || 0),
+    };
+    for (const [id, count] of Object.entries(counts)) {
+      document.getElementById(id).textContent = String(count);
     }
 
-    const pillAll = document.getElementById("pill-count-all");
-    const pillConf = document.getElementById("pill-count-confirmed");
-    const pillCheck = document.getElementById("pill-count-checkedin");
-    const pillPend = document.getElementById("pill-count-pending");
-    if (pillAll) pillAll.textContent = String(totalCount);
-    if (pillConf) pillConf.textContent = String(countConfirmed);
-    if (pillCheck) pillCheck.textContent = String(countCheckedIn);
-    if (pillPend) pillPend.textContent = String(countPending);
+    const visibleCount = cachedBookings.length;
+    const summary = visibleCount === totalCount
+      ? `${totalCount} ${totalCount === 1 ? "booking" : "bookings"}`
+      : `${visibleCount} of ${totalCount} bookings`;
+    if (statsEl.textContent !== summary) statsEl.textContent = summary;
+    bookingLoadingEl.hidden = true;
 
-    if (!cachedBookings.length) {
-      if (bookingListEl) {
-        bookingListEl.innerHTML = "";
-        bookingListEl.style.display = "none";
-      }
-      if (emptyStateEl) {
-        emptyStateEl.hidden = false;
-        emptyStateEl.style.display = "flex";
-        const emptyTitle = document.getElementById("empty-title");
-        const emptyDesc = document.getElementById("empty-desc");
-        const hasSearch = searchInput && searchInput.value.trim() !== "";
-        const hasFilter = filterSelect && filterSelect.value !== "All";
-        if (hasSearch || hasFilter) {
-          if (emptyTitle) emptyTitle.textContent = "No Matching Reservations";
-          if (emptyDesc) emptyDesc.textContent = "No personal stays match your current search or status filter.";
-        } else {
-          if (emptyTitle) emptyTitle.textContent = "No Stays Reserved Yet";
-          if (emptyDesc) emptyDesc.textContent = "Reserve your sanctuary above the Neretva to begin your heritage stay.";
-        }
-      }
+    const focused = document.activeElement;
+    const focusedCard = bookingListEl.contains(focused) ? focused.closest("[data-booking-id]") : null;
+    if (!visibleCount) {
+      bookingListEl.hidden = true;
+      bookingListEl.replaceChildren();
+      renderedBookingMarkup = "";
+      pendingCancellationId = null;
+      showBookingsPlaceholder(totalCount ? "filtered" : "empty");
+      if (focusedCard) revealBookingControl(totalCount ? clearBookingFiltersBtn : emptyBookBtn);
       return;
     }
 
-    if (emptyStateEl) {
-      emptyStateEl.hidden = true;
-      emptyStateEl.style.display = "none";
+    const nextMarkup = cachedBookings.map(bookingCardMarkup).join("");
+    const wasHidden = bookingListEl.hidden;
+    emptyStateEl.hidden = true;
+    bookingListEl.hidden = false;
+    if (nextMarkup === renderedBookingMarkup) {
+      if (wasHidden && !viewMyBookings.hidden && !crudModal.hidden) emphasizeChange(bookingListEl);
+      return;
     }
-    if (bookingListEl) {
-      bookingListEl.style.display = "flex";
-      bookingListEl.innerHTML = cachedBookings
-        .map((item) => {
-          const totalFormatted = Number(item.total_price).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          });
-          const suiteData = SUITE_INFO[item.suite_code] || {
-            name: "Stari Most Arch Suite",
-            pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png",
-            kicker: "Bridge View · €240/nt",
-          };
-          const itemsArr = Array.isArray(item.items) ? item.items : [];
-          const suiteBreakdownText = itemsArr.length > 1
-            ? `${itemsArr.length} Suites (${itemsArr.map((i) => `${i.suite_name} [${i.guests_allocated}g]`).join(" + ")})`
-            : (item.suite_name || suiteData.name);
+    bookingListEl.innerHTML = nextMarkup;
+    renderedBookingMarkup = nextMarkup;
 
-          const notesHtml = item.special_requests
-            ? `<div class="crud-card-request">Your Request: ${escapeHtml(item.special_requests)}</div>`
-            : "";
-          const refDisplay = item.booking_ref
-            ? `<span class="crud-ref-badge tabular">${escapeHtml(item.booking_ref.slice(0, 12).toUpperCase())}</span>`
-            : "";
-
-          return `
-            <article class="crud-card" data-booking-id="${Number(item.id)}" data-booking-ref="${escapeHtml(item.booking_ref || "")}">
-              <div class="crud-card-icon-col">
-                <img src="${escapeHtml(suiteData.pin)}" alt="" width="38" height="38" />
-              </div>
-              <div class="crud-card-main">
-                <div class="crud-card-head">
-                  ${refDisplay}
-                  <h4 class="crud-guest-name">${escapeHtml(item.guest_name)}</h4>
-                  <span class="crud-status-tag" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
-                </div>
-                <div class="crud-card-suite-row">
-                  <span class="crud-card-suite-name">${escapeHtml(suiteBreakdownText)}</span>
-                  <span class="crud-card-suite-meta">· ${escapeHtml(suiteData.kicker || "Bridge View · €240/nt")}</span>
-                </div>
-                <div class="crud-card-timeline">
-                  <div class="timeline-dates">
-                    <span>${escapeHtml(item.check_in)}</span>
-                    <span class="timeline-arrow" aria-hidden="true">→</span>
-                    <span>${escapeHtml(item.check_out)}</span>
-                  </div>
-                  <div class="timeline-stats">
-                    <span>${Number(item.total_nights || item.nights)} nights</span>
-                    <span>·</span>
-                    <span>${Number(item.total_guests || item.guests)} guests</span>
-                    <span>·</span>
-                    <span class="timeline-total">€${totalFormatted}</span>
-                  </div>
-                </div>
-                <div class="crud-card-perks">
-                  <span>✨ Direct Neretva arch panoramas · Ottoman stonework & private loggia</span>
-                </div>
-                ${notesHtml}
-              </div>
-              <div class="crud-card-actions">
-                <button class="crud-btn-edit" type="button" data-edit-id="${Number(item.id)}" title="Modify stay dates or suites">✏️ Modify Dates</button>
-                <button class="crud-btn-delete" type="button" data-delete-id="${Number(item.id)}" data-ref="${escapeHtml(item.booking_ref || "")}" title="Cancel this reservation">Cancel Stay</button>
-              </div>
-            </article>
-          `;
-        })
-        .join("");
+    if (focusedCard) {
+      const replacement = bookingListEl.querySelector(`[data-booking-id="${CSS.escape(focusedCard.dataset.bookingId)}"]`);
+      const action = ["data-print-id", "data-edit-id", "data-delete-id", "data-keep-booking", "data-confirm-delete-id"]
+        .find((name) => focused.hasAttribute(name));
+      const target = action ? replacement?.querySelector(`button[${action}]:not(:disabled)`) : null;
+      revealBookingControl(target && !target.closest("[hidden]") ? target : searchInput);
     }
+    if (!viewMyBookings.hidden && !crudModal.hidden) emphasizeChange(bookingListEl);
   }
 
-  async function loadBookings() {
-    const search = encodeURIComponent(searchInput ? searchInput.value.trim() : "");
-    const status = encodeURIComponent(filterSelect ? filterSelect.value : "All");
-    try {
-      const response = await fetch(
-        `api.php?action=list&search=${search}&status=${status}`,
-        { headers: { Accept: "application/json" } }
-      );
-      const data = await response.json();
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || "Unable to fetch bookings.");
-      }
-      if (data.csrf_token) {
-        csrfToken = data.csrf_token;
-      }
+  async function loadBookings(savedMessage = "") {
+    window.clearTimeout(bookingSearchTimer);
+    const requestId = ++bookingListRequestId;
+    const query = new URLSearchParams({ search: searchInput.value.trim(), status: activeBookingStatus }).toString();
+    const switchingQuery = query !== renderedBookingQuery;
+    if (!viewMyBookings.hidden && !crudModal.hidden && switchingQuery) {
+      bookingLoadingEl.hidden = false;
+      bookingListEl.hidden = true;
+      emptyStateEl.hidden = true;
+      statsEl.textContent = "Loading bookings…";
+    }
+    bookingListEl.setAttribute("aria-busy", "true");
 
+    try {
+      await getBookingSession();
+      if (requestId !== bookingListRequestId) return;
+      const response = await fetch(`api.php?action=list&${query}`, { headers: { Accept: "application/json" } });
+      const data = await response.json();
+      if (requestId !== bookingListRequestId) return;
+      if (!response.ok || !data.ok) throw new Error(data.error || "Unable to fetch bookings.");
       if (Array.isArray(data.suites) && data.suites.length > 0) {
         applySuitesData(data.suites);
       }
 
-      if (search === "" && (status === "All" || status === "")) {
-        fullBookingsCache = data.bookings;
+      if (bookingListFeedback.dataset.refreshError === "true") {
+        bookingListFeedback.hidden = true;
+        delete bookingListFeedback.dataset.refreshError;
       }
-      renderBookingList(data.bookings, data.stats, fullBookingsCache.length ? fullBookingsCache : data.bookings);
-    } catch (err) {
-      showFeedback(err.message || "Unable to connect to reservation service.", true);
+      renderedBookingQuery = query;
+      renderBookingList(data.bookings, data.stats);
+    } catch (error) {
+      if (requestId !== bookingListRequestId) return;
+      if (!viewMyBookings.hidden && !crudModal.hidden) {
+        if (switchingQuery || bookingListEl.hidden) {
+          bookingListEl.hidden = true;
+          statsEl.textContent = "Bookings unavailable";
+          showBookingsPlaceholder("failed", savedMessage
+            ? `${savedMessage} Try again to refresh your bookings.`
+            : error.message);
+        } else if (bookingListFeedback.hidden || bookingListFeedback.dataset.refreshError === "true") {
+          bookingListFeedback.dataset.refreshError = "true";
+          bookingListFeedback.textContent = savedMessage
+            ? `${savedMessage} My bookings could not refresh.`
+            : error.message;
+          bookingListFeedback.className = "crud-feedback is-error";
+          bookingListFeedback.hidden = false;
+        }
+      }
+    } finally {
+      if (requestId === bookingListRequestId) {
+        bookingLoadingEl.hidden = true;
+        bookingListEl.removeAttribute("aria-busy");
+      }
     }
   }
 
   function startEditBooking(id) {
     const record = cachedBookings.find((b) => Number(b.id) === Number(id));
     if (!record) return;
-    clearFeedback();
-    setActiveTab("book");
-    if (receiptCard) {
-      receiptCard.classList.remove("is-visible");
-      receiptCard.hidden = true;
-    }
-    if (crudModal) {
-      crudModal.classList.remove("is-fading-out");
-      crudModal.hidden = false;
-    }
-    if (bookingForm) bookingForm.hidden = false;
+    portalVersion += 1;
+    showBookingPanel("book");
 
     bookingIdInput.value = String(record.id);
-    bookingStatusInput.value = record.status || "Confirmed";
-    formModeTitle.textContent = `Modify Stay Dates — Reservation ${record.booking_ref || `#${record.id}`}`;
-    submitBtn.textContent = "Save Stay Changes";
+    formModeTitle.textContent = `Edit reservation ${record.booking_ref || `#${record.id}`}`;
+    submitBtn.textContent = "Save changes";
     cancelEditBtn.hidden = false;
 
     guestNameInput.value = record.guest_name || "";
@@ -1567,134 +1568,158 @@
 
     renderBookingTray();
     fetchOccupiedDatesForTray();
-    updateSuitePreview(true);
+    formModeTitle.focus();
   }
 
   function openFolioReceiptForBooking(id) {
     const record = cachedBookings.find((b) => Number(b.id) === Number(id));
     if (!record) return;
-    populateReceiptCard(record);
-    if (crudModal) {
-      crudModal.classList.add("is-fading-out");
-      crudModal.hidden = true;
-    }
-    if (receiptCard) {
-      receiptCard.hidden = false;
-      void receiptCard.offsetWidth;
-      receiptCard.classList.add("is-visible");
+    showBookingReceipt(record);
+  }
+
+  function notifyBookingChange() {
+    try {
+      localStorage.setItem("mostar_reservations_updated", String(Date.now()));
+    } catch {
+      // The current tab still refreshes when storage is unavailable.
     }
   }
 
-  async function handleDeleteBooking(id, bookingRef = "") {
+  function updateCancellationControls(id, cancelling) {
+    const confirmation = document.getElementById(`cancel-booking-${id}`);
+    if (!confirmation) return;
+    confirmation.querySelector("[role=status]").textContent = cancelling
+      ? "Cancelling your reservation…"
+      : "Cancel this reservation? The suite will be released for these dates.";
+    confirmation.querySelectorAll("button").forEach((control) => {
+      control.setAttribute("aria-disabled", String(cancelling));
+    });
+  }
+
+  async function handleDeleteBooking(id) {
+    if (pendingCancellationId !== id || cancellingBookingId !== null) return;
     clearFeedback();
-    const confirmed = window.confirm("Are you sure you wish to cancel this sanctuary reservation?");
-    if (!confirmed) return;
+    cancellingBookingId = id;
+    updateCancellationControls(id, true);
 
     try {
-      const response = await fetch("api.php?action=delete", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify({ action: "delete", id: Number(id), csrf_token: csrfToken }),
-      });
+      const response = await postBookingChange("delete", { id: Number(id) });
       const data = await response.json();
       if (!response.ok || !data.ok) {
         throw new Error(data.error || "Failed to cancel reservation.");
       }
-      if (data.csrf_token) csrfToken = data.csrf_token;
       if (Number(bookingIdInput.value) === Number(id)) {
         resetFormToCreate();
       }
-      if (bookingRef) {
-        removeMyReservationRef(bookingRef);
+      notifyBookingChange();
+      const visible = !viewMyBookings.hidden && !crudModal.hidden && crudBackdrop.open;
+      const restoreListFocus = visible && bookingListEl.contains(document.activeElement);
+      setBookingCancellation();
+      if (restoreListFocus) {
+        bookingBody.scrollTop = 0;
+        searchInput.focus({ preventScroll: true });
       }
-      fullBookingsCache = data.bookings || [];
-      renderBookingList(data.bookings, data.stats, fullBookingsCache);
+      const updatedBookings = cachedBookings.filter((item) => Number(item.id) !== id);
+      const updatedStats = { ...lastBookingStats };
+      const deletedBooking = cachedBookings.find((item) => Number(item.id) === id);
+      if (deletedBooking) {
+        const statusCount = deletedBooking.status === "Pending" ? "pending_count" : "confirmed_count";
+        updatedStats.total_count = Math.max(0, Number(updatedStats.total_count || 0) - 1);
+        updatedStats[statusCount] = Math.max(0, Number(updatedStats[statusCount] || 0) - 1);
+      }
+      renderBookingList(updatedBookings, data.stats || updatedStats);
+      reportBookingResult("Your reservation was cancelled.");
+      loadBookings("Your reservation was cancelled.");
       fetchOccupiedDatesForTray();
-      showFeedback("Your sanctuary reservation has been cancelled.");
     } catch (err) {
-      showFeedback(err.message || "Unable to cancel reservation at this time.", true);
+      reportBookingResult(err.message || "Unable to cancel your booking. Try again.", true);
+    } finally {
+      cancellingBookingId = null;
+      updateCancellationControls(id, false);
     }
   }
 
-  async function handleFormSubmit(event) {
-    event.preventDefault();
-    clearFeedback();
-
-    const inTime = Date.parse(checkInInput.value);
-    const outTime = Date.parse(checkOutInput.value);
-    if (!Number.isFinite(inTime) || !Number.isFinite(outTime) || outTime <= inTime) {
-      showFeedback("Check-out date must be strictly after check-in date.", true);
-      return;
-    }
-
-    if (hasOccupiedBetween(checkInInput.value, checkOutInput.value)) {
-      showFeedback("Selected dates include occupied nights for one or more chosen suites. Please pick available dates.", true);
-      return;
-    }
-
+  function readBookingDraft() {
+    const id = Number(bookingIdInput.value) || undefined;
     const totalGuests = Number(guestCountInput.value || 1);
-    const combinedMax = getCombinedMaxGuests();
-    const maxAllowedGuests = combinedMax + selectedTray.length * 10;
-    if (totalGuests > maxAllowedGuests) {
-      showFeedback(
-        `Total guests (${totalGuests}) exceeds maximum allowable capacity of your selected suites (Max ${maxAllowedGuests} including rollaway bedding). Please add another suite to your tray.`,
-        true
-      );
-      return;
-    }
-
-    const editingId = Number(bookingIdInput.value || 0);
-    const action = editingId > 0 ? "update" : "create";
-
-    const payload = {
-      action,
-      csrf_token: csrfToken,
-      id: editingId > 0 ? editingId : undefined,
+    return {
+      id,
       guest_name: guestNameInput.value.trim(),
-      guest_phone: guestPhoneInput ? guestPhoneInput.value.trim() : "",
+      guest_phone: guestPhoneInput.value.trim(),
       guest_email: guestEmailInput.value.trim(),
       suite_code: selectedTray[0]?.suite_code || "stari-most",
-      items: selectedTray.map((it) => ({
-        suite_code: it.suite_code,
-        guests_allocated: Number(it.guests_allocated || 1),
+      items: selectedTray.map((item) => ({
+        suite_code: item.suite_code,
+        guests_allocated: Number(item.guests_allocated || 1),
       })),
       check_in: checkInInput.value,
       check_out: checkOutInput.value,
       guests: totalGuests,
       total_guests: totalGuests,
-      status: "Confirmed",
       special_requests: guestNotesInput.value.trim(),
     };
+  }
 
+  async function handleFormSubmit(event) {
+    event.preventDefault();
+    if (submitBtn.disabled) return;
+    clearFeedback();
+
+    if (!selectedTray.length || selectedTray.some((item) => !isSuiteBookable(item.suite_code))) {
+      showFeedback("Select an available suite before booking.", true);
+      revealBookingControl(formModeTitle);
+      return;
+    }
+
+    const inTime = Date.parse(checkInInput.value);
+    const outTime = Date.parse(checkOutInput.value);
+    if (!Number.isFinite(inTime) || !Number.isFinite(outTime) || outTime <= inTime) {
+      showFeedback("Check-out date must be strictly after check-in date.", true);
+      revealBookingControl(document.getElementById("stay-dates-title"));
+      return;
+    }
+
+    if (hasOccupiedBetween(checkInInput.value, checkOutInput.value)) {
+      showFeedback("Selected dates include occupied nights for one or more chosen suites. Please pick available dates.", true);
+      revealBookingControl(document.getElementById("stay-dates-title"));
+      return;
+    }
+
+    const totalGuests = Number(guestCountInput.value || 1);
+    const combinedMax = getCombinedMaxGuests();
+    const maxAllowedGuests = Math.min(25, combinedMax + selectedTray.length * 10);
+    if (!Number.isInteger(totalGuests) || totalGuests < selectedTray.length || totalGuests > maxAllowedGuests) {
+      showFeedback(`Enter between ${selectedTray.length} and ${maxAllowedGuests} guests for the selected suites.`, true);
+      revealBookingControl(guestCountInput);
+      return;
+    }
+
+    const payload = readBookingDraft();
+    const action = payload.id ? "update" : "create";
+
+    if (!bookingForm.reportValidity()) return;
+    const submittedVersion = portalVersion;
+    const submitLabel = submitBtn.textContent;
     submitBtn.disabled = true;
+    submitBtn.textContent = "Saving…";
     try {
-      const response = await fetch(`api.php?action=${action}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify(payload),
-      });
+      const response = await postBookingChange(action, payload);
       const data = await response.json();
       if (!response.ok || !data.ok) {
         throw new Error(data.error || "Could not confirm booking.");
       }
-      if (data.csrf_token) csrfToken = data.csrf_token;
 
-      const refCode = data.booking_ref || `MST-${Math.floor(1000 + Math.random() * 9000)}`;
-      if (action === "create") {
-        addMyReservationRef(refCode);
-      }
-
-      fullBookingsCache = data.bookings || [];
-      renderBookingList(data.bookings, data.stats, fullBookingsCache);
+      const refCode = data.booking_ref;
+      notifyBookingChange();
+      loadBookings("Your reservation was saved.");
       fetchOccupiedDatesForTray();
+      const sameDraft = JSON.stringify(payload) === JSON.stringify(readBookingDraft());
+      if (!crudBackdrop.open || submittedVersion !== portalVersion || !sameDraft) {
+        if (sameDraft) resetFormToCreate(payload.suite_code);
+        reportBookingResult(`Reservation ${refCode} was saved. You can find it in My bookings.`);
+        return;
+      }
+      submitBtn.textContent = submitLabel;
 
       if (action === "create") {
         const nights = Math.max(1, Math.round((outTime - inTime) / 86400000));
@@ -1710,159 +1735,100 @@
           total_price: data.created_total,
           items: data.created_items,
         };
-        const emailNote = data.email_dispatch?.recipient
-          ? `Confirmation folio dispatched to ${data.email_dispatch.recipient} & ready to print.`
-          : "Confirmation folio generated & ready to print.";
+        const emailNote = data.email_dispatch?.dispatched
+          ? `Confirmation sent to ${data.email_dispatch.recipient}.`
+          : "Email confirmation could not be sent. You can print this receipt.";
 
-        populateReceiptCard(createdBookingObj, emailNote);
-
-        if (crudModal) {
-          crudModal.classList.add("is-fading-out");
-        }
-
-        setTimeout(() => {
-          if (crudModal) {
-            crudModal.hidden = true;
-          }
-          if (receiptCard) {
-            receiptCard.hidden = false;
-            void receiptCard.offsetWidth;
-            receiptCard.classList.add("is-visible");
-          }
-        }, 280);
+        resetFormToCreate(payload.suite_code);
+        showBookingReceipt(createdBookingObj, emailNote);
       } else {
         resetFormToCreate(payload.suite_code);
         showFeedback("Your stay changes have been saved.");
       }
     } catch (err) {
-      showFeedback(err.message || "Please check your reservation details.", true);
+      reportBookingResult(err.message || "Please check your reservation details.", true);
     } finally {
+      if (submitBtn.textContent === "Saving…") submitBtn.textContent = submitLabel;
       submitBtn.disabled = false;
     }
   }
 
   function initBookingCRUD() {
+    billingBreakdown.open = window.matchMedia("(min-width: 761px)").matches;
     setDefaultDates();
     renderBookingTray();
     loadBookings().then(() => fetchOccupiedDatesForTray());
 
-    if (openHeaderBtn) {
-      openHeaderBtn.addEventListener("click", () => openBookingModal());
-    }
-    if (openPanelBtn) {
-      openPanelBtn.addEventListener("click", () => openBookingModal());
-    }
-    if (closeCrudBtn) {
-      closeCrudBtn.addEventListener("click", closeBookingModal);
-    }
-    if (crudBackdrop) {
-      crudBackdrop.addEventListener("click", (event) => {
-        if (event.target === crudBackdrop) {
-          closeBookingModal();
-        }
+    suiteCards.addEventListener("click", (event) => {
+      const button = event.target.closest(".suite-hover-btn");
+      if (!button || button.disabled) return;
+      const code = button.closest("[data-suite-code]").dataset.suiteCode;
+      if (isSuiteBookable(code)) openBookingModal(code, "book", button);
+    });
+    openHeaderBtn?.addEventListener("click", (event) => openBookingModal("", "book", event.currentTarget));
+    openPanelBtn?.addEventListener("click", (event) => openBookingModal("", "book", event.currentTarget));
+    closeCrudBtn?.addEventListener("click", closeBookingModal);
+    receiptCloseBtn?.addEventListener("click", closeBookingModal);
+    crudBackdrop.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      if (pendingCancellationId !== null && pendingCancellationId !== cancellingBookingId && !viewMyBookings.hidden && !crudModal.hidden) {
+        const toggle = bookingListEl.querySelector(`[data-delete-id="${pendingCancellationId}"]`);
+        setBookingCancellation();
+        toggle?.focus();
+        return;
+      }
+      closeBookingModal();
+    });
+    let backdropPress = false;
+    crudBackdrop.addEventListener("pointerdown", (event) => {
+      backdropPress = event.target === crudBackdrop;
+    });
+    crudBackdrop.addEventListener("click", (event) => {
+      if (backdropPress && event.target === crudBackdrop) closeBookingModal();
+      backdropPress = false;
+    });
+
+    const bookingTabs = [tabBookBtn, tabManageBtn];
+    bookingTabs.forEach((button, index) => {
+      button.addEventListener("click", () => setActiveTab(index === 0 ? "book" : "manage"));
+      button.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const target = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+        setActiveTab(target === 0 ? "book" : "manage");
+        bookingTabs[target].focus({ preventScroll: true });
       });
-    }
-    window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && crudBackdrop.classList.contains("is-open")) {
-        closeBookingModal();
+    });
+
+    suiteSelectionGrid.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-tray-action]");
+      if (!button) return;
+      if (button.dataset.removeSuite) {
+        removeSuiteFromTray(button.dataset.removeSuite);
+      } else if (button.dataset.selectSuite) {
+        addSuiteToTray(button.dataset.selectSuite);
+      } else if (button.dataset.viewSuite) {
+        focusedSuiteCode = button.dataset.viewSuite;
+        renderBookingTray();
+        if (window.matchMedia("(max-width: 900px), (max-height: 740px)").matches) {
+          revealBookingControl(suitePreviewContainer.querySelector(".preview-title"), true);
+        }
+      } else if (button.dataset.stepSuite) {
+        const item = selectedTray.find((entry) => entry.suite_code === button.dataset.stepSuite);
+        if (!item) return;
+        const maxGuests = SUITE_INFO[item.suite_code].max_guests + 10;
+        item.guests_allocated = Math.max(1, Math.min(maxGuests, item.guests_allocated + Number(button.dataset.delta)));
+        guestCountInput.value = String(selectedTray.reduce((total, entry) => total + entry.guests_allocated, 0));
+        renderBookingTray();
       }
     });
 
-    if (tabBookBtn) {
-      tabBookBtn.addEventListener("click", () => setActiveTab("book"));
-    }
-    if (tabManageBtn) {
-      tabManageBtn.addEventListener("click", () => setActiveTab("manage"));
-    }
-
-    if (suiteSelectionGrid) {
-      suiteSelectionGrid.addEventListener("click", (event) => {
-        // 1. Remove suite button
-        const removeBtn = event.target.closest("[data-remove-suite]");
-        if (removeBtn) {
-          removeSuiteFromTray(removeBtn.dataset.removeSuite);
-          return;
-        }
-
-        // 2. Stepper button (+ / -)
-        const stepBtn = event.target.closest("[data-step-suite]");
-        if (stepBtn) {
-          const sc = stepBtn.dataset.stepSuite;
-          const delta = Number(stepBtn.dataset.delta || 0);
-          const item = selectedTray.find((i) => i.suite_code === sc);
-          if (item) {
-            const maxG = SUITE_INFO[sc]?.max_guests || 4;
-            const maxAllowed = maxG + 10;
-            const currentAlloc = Number(item.guests_allocated || 1);
-            const nextAlloc = Math.max(1, Math.min(maxAllowed, currentAlloc + delta));
-            item.guests_allocated = nextAlloc;
-            const sumGuests = selectedTray.reduce((s, i) => s + Number(i.guests_allocated || 1), 0);
-            if (guestCountInput) {
-              guestCountInput.value = String(sumGuests);
-            }
-            renderBookingTray();
-            updatePricePreview();
-            updateSuitePreview();
-          }
-          return;
-        }
-
-        // 3. Add suite button
-        const addBtn = event.target.closest("[data-select-suite]");
-        if (addBtn) {
-          addSuiteToTray(addBtn.dataset.selectSuite);
-          return;
-        }
-
-        // 4. Ignore clicks on other footer areas (e.g. whitespace or extra bedding badge)
-        if (event.target.closest(".suite-tile-footer")) {
-          return;
-        }
-
-        // 5. Click whole tile
-        const tile = event.target.closest("[data-suite-tile]");
-        if (tile) {
-          const sc = tile.dataset.suiteTile;
-          const isSelected = selectedTray.some((i) => i.suite_code === sc);
-          if (isSelected) {
-            focusedSuiteCode = sc;
-            renderBookingTray();
-            fetchOccupiedDatesForTray();
-            if (suitePreviewContainer) {
-              const card = suitePreviewContainer.querySelector(`[data-preview-suite="${sc}"]`);
-              if (card) {
-                card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              }
-            }
-          } else {
-            addSuiteToTray(sc);
-          }
-        }
-      });
-
-      suiteSelectionGrid.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          if (event.target && event.target.matches("[data-suite-tile]")) {
-            event.preventDefault();
-            event.target.click();
-          }
-        }
-      });
-    }
-
-    if (suitePreviewContainer) {
-      suitePreviewContainer.addEventListener("click", (event) => {
-        const card = event.target.closest("[data-preview-suite]");
-        if (card) {
-          const sc = card.dataset.previewSuite;
-          if (sc && SUITE_INFO[sc]) {
-            focusedSuiteCode = sc;
-            renderBookingTray();
-            fetchOccupiedDatesForTray();
-          }
-        }
-      });
-    }
+    suitePreviewContainer.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-preview-suite]");
+      if (!button) return;
+      focusedSuiteCode = button.dataset.previewSuite;
+      renderBookingTray();
+    });
 
     if (guestCountInput) {
       guestCountInput.addEventListener("input", () => {
@@ -1893,10 +1859,30 @@
       });
     }
     if (calDaysGrid) {
+      calDaysGrid.addEventListener("focusin", (event) => {
+        const day = event.target.closest("[data-cal-date]");
+        if (!day) return;
+        calendarFocusDate = day.dataset.calDate;
+        for (const dateButton of calDaysGrid.querySelectorAll("button:enabled")) {
+          dateButton.tabIndex = dateButton === day ? 0 : -1;
+        }
+      });
+      calDaysGrid.addEventListener("keydown", (event) => {
+        const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+        if (!shift) return;
+        const days = [...calDaysGrid.querySelectorAll("button:enabled")];
+        const index = days.indexOf(event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        days[Math.max(0, Math.min(days.length - 1, index + shift))]?.focus();
+      });
       calDaysGrid.addEventListener("click", (event) => {
         const dayBtn = event.target.closest("[data-cal-date]");
         if (dayBtn && !dayBtn.disabled) {
-          handleCalendarDateClick(dayBtn.dataset.calDate);
+          const date = dayBtn.dataset.calDate;
+          handleCalendarDateClick(date);
+          const selected = calDaysGrid.querySelector(`[data-cal-date="${date}"][aria-pressed="true"]`);
+          if (selected) emphasizeChange(selected);
         }
       });
     }
@@ -1908,24 +1894,36 @@
       cancelEditBtn.addEventListener("click", () => {
         clearFeedback();
         resetFormToCreate();
+        formModeTitle.focus();
       });
     }
 
-    // Receipt card actions
-    if (receiptCopyBtn) {
-      receiptCopyBtn.addEventListener("click", () => {
-        const code = receiptRefCode ? receiptRefCode.textContent : "";
-        if (code) {
-          navigator.clipboard.writeText(code).then(() => {
-            const label = receiptCopyBtn.querySelector(".copy-label");
-            if (label) {
-              label.textContent = "Copied!";
-              setTimeout(() => { label.textContent = "Copy Code"; }, 2000);
-            }
-          }).catch(() => {});
-        }
+    calDatePhaseButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        selectingPhase = button.dataset.datePhase;
+        showCalendarSelectionError();
+        renderOccupancyCalendar();
       });
-    }
+    });
+
+    // Receipt card actions
+    receiptCopyBtn.addEventListener("click", async () => {
+      const code = receiptRefCode.textContent;
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        receiptCopyStatus.textContent = "Reference copied.";
+      } catch {
+        const selection = window.getSelection();
+        if (selection) {
+          const range = document.createRange();
+          range.selectNodeContents(receiptRefCode);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        receiptCopyStatus.textContent = "Reference selected for copying.";
+      }
+    });
 
     if (receiptPrintBtn) {
       receiptPrintBtn.addEventListener("click", () => {
@@ -1933,55 +1931,43 @@
       });
     }
 
-    if (receiptViewBookingsBtn) {
-      receiptViewBookingsBtn.addEventListener("click", () => {
-        if (receiptCard) {
-          receiptCard.classList.remove("is-visible");
-          receiptCard.hidden = true;
-        }
-        if (crudModal) {
-          crudModal.classList.remove("is-fading-out");
-          crudModal.hidden = false;
-        }
-        setActiveTab("manage");
-      });
-    }
+    receiptViewBookingsBtn?.addEventListener("click", () => {
+      resetBookingFilters();
+      showBookingPanel("manage");
+      modalTitle.focus({ preventScroll: true });
+    });
+    receiptBookAnotherBtn?.addEventListener("click", () => {
+      resetFormToCreate();
+      showBookingPanel("book");
+      modalTitle.focus({ preventScroll: true });
+    });
+    emptyBookBtn?.addEventListener("click", () => {
+      setActiveTab("book");
+      formModeTitle.focus();
+    });
 
-    if (receiptBookAnotherBtn) {
-      receiptBookAnotherBtn.addEventListener("click", () => {
-        resetFormToCreate();
-        setActiveTab("book");
-      });
-    }
+    searchInput.addEventListener("input", () => {
+      window.clearTimeout(bookingSearchTimer);
+      bookingListRequestId += 1;
+      setBookingCancellation();
+      bookingSearchTimer = window.setTimeout(loadBookings, 220);
+    });
+    clearBookingFiltersBtn.addEventListener("click", () => {
+      resetBookingFilters();
+      revealBookingControl(searchInput);
+      loadBookings();
+    });
+    retryBookingsBtn.addEventListener("click", () => {
+      revealBookingControl(searchInput);
+      loadBookings();
+    });
 
-    if (emptyBookBtn) {
-      emptyBookBtn.addEventListener("click", () => {
-        setActiveTab("book");
-      });
-    }
-
-    if (searchInput) searchInput.addEventListener("input", () => loadBookings());
-    if (filterSelect) {
-      filterSelect.addEventListener("change", () => {
-        const val = filterSelect.value;
-        document.querySelectorAll(".filter-pill").forEach((p) => {
-          p.classList.toggle("is-active", p.dataset.filter === val);
-        });
-        loadBookings();
-      });
-    }
-
-    // Filter status pills click handling
-    document.querySelectorAll(".filter-pill").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        const filterVal = pill.dataset.filter;
-        document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("is-active"));
-        pill.classList.add("is-active");
-        if (filterSelect) {
-          filterSelect.value = filterVal;
-        }
-        loadBookings();
-      });
+    document.querySelector(".booking-filter-pills").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-filter]");
+      if (!button || button.dataset.filter === activeBookingStatus) return;
+      setBookingCancellation();
+      setBookingFilter(button.dataset.filter);
+      loadBookings();
     });
 
     if (bookingListEl) {
@@ -1996,19 +1982,40 @@
           startEditBooking(Number(editBtn.dataset.editId));
           return;
         }
+        const confirmBtn = event.target.closest("[data-confirm-delete-id]");
+        if (confirmBtn) {
+          handleDeleteBooking(Number(confirmBtn.dataset.confirmDeleteId));
+          return;
+        }
+        const keepBtn = event.target.closest("[data-keep-booking]");
+        if (keepBtn) {
+          if (keepBtn.getAttribute("aria-disabled") === "true") return;
+          const card = keepBtn.closest("[data-booking-id]");
+          setBookingCancellation();
+          card.querySelector("[data-delete-id]").focus();
+          return;
+        }
         const deleteBtn = event.target.closest("[data-delete-id]");
-        if (deleteBtn) {
-          const ref = deleteBtn.dataset.ref || "";
-          handleDeleteBooking(Number(deleteBtn.dataset.deleteId), ref);
+        if (deleteBtn && cancellingBookingId === null) {
+          setBookingCancellation(Number(deleteBtn.dataset.deleteId));
+          const confirmation = deleteBtn.closest("[data-booking-id]").querySelector(".crud-card-confirm");
+          emphasizeChange(confirmation);
+          confirmation.querySelector("[data-keep-booking]").focus();
         }
       });
     }
 
-    document.querySelectorAll(".site-nav a[data-scroll-to]").forEach((link) => {
+    [...storyLinks, ...document.querySelectorAll("[data-scene-link]")].forEach((link) => {
       link.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const index = storyLinks.findIndex((sceneLink) => sceneLink.hash === link.hash);
+        if (index < 0) return;
         event.preventDefault();
-        const offset = Number(link.dataset.scrollTo || 0);
-        window.scrollTo({ top: offset, behavior: "smooth" });
+        if (window.location.hash !== link.hash) history.pushState(null, "", link.hash);
+        if (event.detail === 0 && index === 3) {
+          document.getElementById("suite-gallery-title").focus({ preventScroll: true });
+        }
+        scrollToScene(index, true);
       });
     });
 
@@ -2054,9 +2061,10 @@
 
   window.addEventListener("scroll", requestTick, { passive: true });
   window.addEventListener("resize", () => {
-    updateSightSlider();
+    measureStory();
     requestTick();
   });
+  reduceMotion.addEventListener("change", requestTick);
   window.addEventListener(
     "pointermove",
     (event) => {
@@ -2067,7 +2075,9 @@
     { passive: true }
   );
 
-  setupSightSlider();
   initBookingCRUD();
+  measureStory();
+  if (window.location.hash) restoreSceneFromHash();
+  window.addEventListener("hashchange", restoreSceneFromHash);
   requestTick();
 })();

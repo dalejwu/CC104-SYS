@@ -3,21 +3,44 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_set_cookie_params([
-        'lifetime' => 86400,
-        'path'     => '/',
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+const ADMIN_SESSION_MAX_AGE = 86400;
+
+$adminCookieOptions = [
+    'path'     => '/',
+    'secure'   => !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off',
+    'httponly' => true,
+    'samesite' => 'Strict',
+];
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+
+if (session_status() === PHP_SESSION_NONE) {
+    $sessionOptions = [
+        'use_strict_mode' => 1,
+        'use_only_cookies' => 1,
+        'gc_maxlifetime' => ADMIN_SESSION_MAX_AGE,
+    ];
+    if (session_module_name() === 'files') {
+        $savePathParts = explode(';', session_save_path());
+        $sessionRoot = end($savePathParts) ?: sys_get_temp_dir();
+        $staffDirectory = $sessionRoot . DIRECTORY_SEPARATOR . 'mostar-staff-' . substr(hash('sha256', __DIR__), 0, 16);
+        if (!is_dir($staffDirectory) && !@mkdir($staffDirectory, 0700) && !is_dir($staffDirectory)) {
+            error_log('Mostar staff session directory could not be initialized.');
+            respondJson(503, ['ok' => false, 'error' => 'Staff sign-in is temporarily unavailable.']);
+        }
+        $sessionOptions['save_path'] = $staffDirectory;
+    }
+    session_name('MostarStaffSession');
+    session_set_cookie_params($adminCookieOptions + ['lifetime' => 0]);
+    if (!@session_start($sessionOptions)) {
+        error_log('Mostar staff session could not be started.');
+        respondJson(503, ['ok' => false, 'error' => 'Staff sign-in is temporarily unavailable.']);
+    }
+}
 
 function respondJson(int $statusCode, array $payload): never
 {
@@ -124,17 +147,18 @@ function ensureAdminSchema(PDO $pdo): void
         ");
     }
 
-    $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM admin_users')->fetchColumn();
-    if ($adminCount === 0) {
-        $defaultHash = password_hash('admin123', PASSWORD_BCRYPT);
+    $bootstrapHash = getenv('MOSTAR_INITIAL_ADMIN_PASSWORD_HASH') ?: '';
+    if (password_get_info($bootstrapHash)['algoName'] !== 'unknown') {
         $seedAdmin = $pdo->prepare(
             'INSERT INTO admin_users (username, password_hash, full_name, role)
-             VALUES (:username, :password_hash, :full_name, :role)'
+             SELECT :username, :password_hash, :full_name, :role
+             WHERE NOT EXISTS (SELECT 1 FROM admin_users)
+             ON DUPLICATE KEY UPDATE username = admin_users.username'
         );
         $seedAdmin->execute([
             ':username'      => 'admin',
-            ':password_hash' => $defaultHash,
-            ':full_name'     => 'Dale Pana',
+            ':password_hash' => $bootstrapHash,
+            ':full_name'     => 'Hotel Staff',
             ':role'          => 'Operations Director',
         ]);
     }
@@ -146,13 +170,17 @@ function getAuthenticatedAdmin(PDO $pdo): ?array
     if ($adminId <= 0) {
         return null;
     }
+    if ((int) ($_SESSION['admin_expires_at'] ?? 0) <= time()) {
+        unset($_SESSION['admin_id'], $_SESSION['admin_expires_at']);
+        return null;
+    }
 
     $stmt = $pdo->prepare('SELECT id, username, full_name, role, created_at FROM admin_users WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $adminId]);
     $admin = $stmt->fetch();
 
     if (!$admin) {
-        unset($_SESSION['admin_id']);
+        unset($_SESSION['admin_id'], $_SESSION['admin_expires_at']);
         return null;
     }
 
@@ -292,20 +320,20 @@ function validateAdminBookingInput(array $input): array
     ];
 }
 
-function lockAndPriceAdminSuitesInTransaction(
-    PDO $pdo,
-    array $parsed,
-    int $excludeBookingId = 0,
-    bool $checkMaintenanceOnCreate = false
-): array {
-    $requestedItems = $parsed['requested_items'];
-    $suiteCodes     = array_map(static fn(array $i): string => $i['suite_code'], $requestedItems);
-    $placeholders   = implode(',', array_fill(0, count($suiteCodes), '?'));
+function statusHoldsInventory(string $status): bool
+{
+    return in_array($status, ['Confirmed', 'Checked-In', 'Pending'], true);
+}
 
+function lockAdminSuitesInTransaction(PDO $pdo, array $suiteCodes): array
+{
+    sort($suiteCodes, SORT_STRING);
+    $placeholders = implode(',', array_fill(0, count($suiteCodes), '?'));
     $suiteStmt = $pdo->prepare("
         SELECT suite_code, name, kicker, nightly_rate, max_guests, pin_icon_url, is_active, is_available
         FROM suites
         WHERE suite_code IN ({$placeholders})
+        ORDER BY suite_code
         FOR UPDATE
     ");
     $suiteStmt->execute($suiteCodes);
@@ -319,25 +347,12 @@ function lockAndPriceAdminSuitesInTransaction(
         respondJson(422, ['ok' => false, 'error' => 'One or more selected heritage suites do not exist.']);
     }
 
-    if ($checkMaintenanceOnCreate) {
-        foreach ($lockedSuites as $sRow) {
-            if ((int) ($sRow['is_active'] ?? 1) !== 1 || (int) ($sRow['is_available'] ?? 1) !== 1) {
-                $pdo->rollBack();
-                respondJson(422, [
-                    'ok'    => false,
-                    'error' => sprintf('%s is currently marked under maintenance. Enable availability in Suites & Rates first.', $sRow['name']),
-                ]);
-            }
-        }
-    }
+    return $lockedSuites;
+}
 
-    // Check date conflicts across all requested suites (excluding the active booking if editing)
-    $conflictParams = array_merge($suiteCodes, [
-        $parsed['check_out'],
-        $parsed['check_in'],
-        $excludeBookingId,
-        $excludeBookingId,
-    ]);
+function rejectAdminBookingConflict(PDO $pdo, array $suiteCodes, string $checkIn, string $checkOut, int $excludeBookingId): void
+{
+    $placeholders = implode(',', array_fill(0, count($suiteCodes), '?'));
     $conflictStmt = $pdo->prepare("
         SELECT
             b.id,
@@ -352,11 +367,11 @@ function lockAndPriceAdminSuitesInTransaction(
           AND b.status IN ('Confirmed', 'Checked-In', 'Pending')
           AND b.check_in < ?
           AND b.check_out > ?
-          AND (? = 0 OR b.id != ?)
+          AND b.id != ?
         LIMIT 1
         FOR UPDATE
     ");
-    $conflictStmt->execute($conflictParams);
+    $conflictStmt->execute(array_merge($suiteCodes, [$checkOut, $checkIn, $excludeBookingId]));
     $conflict = $conflictStmt->fetch();
     if ($conflict) {
         $pdo->rollBack();
@@ -370,6 +385,42 @@ function lockAndPriceAdminSuitesInTransaction(
                 $conflict['booking_ref']
             ),
         ]);
+    }
+}
+
+function loadAdminBookingSuiteCodes(PDO $pdo, int $bookingId, string $primarySuite, bool $lock = false): array
+{
+    $sql = 'SELECT suite_code FROM booking_items WHERE booking_id = :id ORDER BY suite_code';
+    $stmt = $pdo->prepare($lock ? $sql . ' FOR UPDATE' : $sql);
+    $stmt->execute([':id' => $bookingId]);
+    $codes = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    return $codes === [] ? [$primarySuite] : array_values(array_unique($codes));
+}
+
+function lockAndPriceAdminSuitesInTransaction(
+    PDO $pdo,
+    array $parsed,
+    int $excludeBookingId = 0,
+    bool $checkMaintenanceOnCreate = false
+): array {
+    $requestedItems = $parsed['requested_items'];
+    $suiteCodes = array_map(static fn(array $i): string => $i['suite_code'], $requestedItems);
+    $lockedSuites = lockAdminSuitesInTransaction($pdo, $suiteCodes);
+
+    if ($checkMaintenanceOnCreate) {
+        foreach ($lockedSuites as $sRow) {
+            if ((int) ($sRow['is_active'] ?? 1) !== 1 || (int) ($sRow['is_available'] ?? 1) !== 1) {
+                $pdo->rollBack();
+                respondJson(422, [
+                    'ok'    => false,
+                    'error' => sprintf('%s is currently marked under maintenance. Enable availability in Suites & Rates first.', $sRow['name']),
+                ]);
+            }
+        }
+    }
+
+    if (statusHoldsInventory($parsed['status'])) {
+        rejectAdminBookingConflict($pdo, $suiteCodes, $parsed['check_in'], $parsed['check_out'], $excludeBookingId);
     }
 
     $nights           = (int) $parsed['nights'];
@@ -469,11 +520,13 @@ function attachItemsToBookingRows(array $rows, array $itemsByBookingId, array $s
 function fetchPortalState(
     PDO $pdo,
     array $admin,
-    string $search = '',
-    string $statusFilter = 'All',
-    string $sortBy = 'check_in',
-    string $sortDir = 'ASC'
+    array $query = []
 ): array {
+    $search       = is_string($query['search'] ?? null) ? trim($query['search']) : '';
+    $statusFilter = is_string($query['status'] ?? null) ? trim($query['status']) : 'All';
+    $sortBy       = is_string($query['sort_by'] ?? null) ? trim($query['sort_by']) : 'check_in';
+    $sortDir      = is_string($query['sort_dir'] ?? null) ? trim($query['sort_dir']) : 'ASC';
+
     // 1. Suites ordered by id ASC
     $suitesStmt = $pdo->query("
         SELECT
@@ -741,19 +794,29 @@ function fetchPortalState(
     $guestsStmt = $pdo->query("
         SELECT
             b.guest_email,
-            MAX(b.guest_name) AS guest_name,
-            MAX(b.guest_phone) AS guest_phone,
-            COUNT(*) AS stays_count,
-            COALESCE(SUM(CASE WHEN b.status != 'Cancelled' THEN b.total_price ELSE 0 END), 0) AS total_spent,
-            COALESCE(SUM(CASE WHEN b.status != 'Cancelled' THEN COALESCE(b.total_nights, b.nights) ELSE 0 END), 0) AS total_nights,
-            MAX(b.check_in) AS last_check_in,
-            MAX(b.suite_code) AS preferred_suite_code,
-            MAX(COALESCE(s.name, b.suite_code)) AS preferred_suite_name,
-            SUBSTRING_INDEX(GROUP_CONCAT(b.status ORDER BY b.check_in DESC, b.id DESC), ',', 1) AS latest_status
-        FROM bookings b
+            b.guest_name,
+            b.guest_phone,
+            b.stays_count,
+            b.total_spent,
+            b.total_nights,
+            b.check_in AS last_check_in,
+            b.suite_code AS preferred_suite_code,
+            COALESCE(s.name, b.suite_code) AS preferred_suite_name,
+            b.status AS latest_status
+        FROM (
+            SELECT
+                guest_email, guest_name, guest_phone, check_in, suite_code, status,
+                COUNT(*) OVER (PARTITION BY guest_email) AS stays_count,
+                SUM(CASE WHEN status != 'Cancelled' THEN total_price ELSE 0 END)
+                    OVER (PARTITION BY guest_email) AS total_spent,
+                SUM(CASE WHEN status != 'Cancelled' THEN COALESCE(total_nights, nights) ELSE 0 END)
+                    OVER (PARTITION BY guest_email) AS total_nights,
+                ROW_NUMBER() OVER (PARTITION BY guest_email ORDER BY check_in DESC, id DESC) AS stay_rank
+            FROM bookings
+        ) b
         LEFT JOIN suites s ON s.suite_code = b.suite_code
-        GROUP BY b.guest_email
-        ORDER BY total_spent DESC, last_check_in DESC
+        WHERE b.stay_rank = 1
+        ORDER BY total_spent DESC, last_check_in DESC, b.guest_email ASC
     ");
     $guests = $guestsStmt->fetchAll();
 
@@ -797,6 +860,22 @@ function fetchPortalState(
     ];
 }
 
+function fetchPortalAfterWrite(PDO $pdo, array $admin, array $query): array
+{
+    try {
+        return fetchPortalState($pdo, $admin, $query);
+    } catch (Throwable $e) {
+        error_log('Mostar staff portal refresh failed: ' . get_class($e));
+        return [
+            'ok' => true,
+            'authenticated' => true,
+            'admin' => $admin,
+            'csrf_token' => ensureCsrfToken(),
+            'state_refresh_failed' => true,
+        ];
+    }
+}
+
 try {
     $pdo = getDatabaseConnection();
     ensureAdminSchema($pdo);
@@ -822,14 +901,7 @@ try {
             respondJson(405, ['ok' => false, 'error' => 'Method not allowed. Use POST.']);
         }
 
-        // Verify CSRF token if session token was already initialized
-        $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
-        $headerToken  = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-        $bodyToken    = (string) ($body['csrf_token'] ?? '');
-        $candidate    = $headerToken !== '' ? $headerToken : $bodyToken;
-        if ($sessionToken !== '' && $candidate !== '' && !hash_equals($sessionToken, $candidate)) {
-            respondJson(403, ['ok' => false, 'error' => 'Security token expired. Please refresh the page and try again.']);
-        }
+        verifyCsrfToken($body);
 
         $username = trim((string) ($body['username'] ?? ''));
         $password = (string) ($body['password'] ?? '');
@@ -842,26 +914,20 @@ try {
         $userStmt->execute([':u' => $username]);
         $user = $userStmt->fetch();
 
-        $validPassword = false;
-        if ($user) {
-            if (password_verify($password, (string) $user['password_hash'])) {
-                $validPassword = true;
-            } elseif ($user['username'] === 'admin' && in_array($password, ['Mostar2026!', 'admin123', 'password'], true)) {
-                // Upgrade seed hash to current password on first match
-                $validPassword = true;
-                $newHash = password_hash($password, PASSWORD_BCRYPT);
-                $updHash = $pdo->prepare('UPDATE admin_users SET password_hash = :h WHERE id = :id');
-                $updHash->execute([':h' => $newHash, ':id' => (int) $user['id']]);
-            }
-        }
-
-        if (!$user || !$validPassword) {
+        if (!$user || !password_verify($password, (string) $user['password_hash'])) {
             respondJson(401, ['ok' => false, 'error' => 'Invalid administrator credentials.']);
         }
 
-        session_regenerate_id(true);
-        $_SESSION['admin_id']   = (int) $user['id'];
+        if (!session_regenerate_id(true)) {
+            throw new RuntimeException('Could not rotate the staff session.');
+        }
+        $expiresAt = time() + ADMIN_SESSION_MAX_AGE;
+        $_SESSION['admin_id'] = (int) $user['id'];
+        $_SESSION['admin_expires_at'] = $expiresAt;
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        if (($body['remember'] ?? false) === true) {
+            setcookie(session_name(), session_id(), $adminCookieOptions + ['expires' => $expiresAt]);
+        }
 
         $admin = [
             'id'        => (int) $user['id'],
@@ -877,7 +943,7 @@ try {
             sprintf('%s (%s) signed in to Operations Portal.', $admin['full_name'], $admin['role'])
         );
 
-        $state = fetchPortalState($pdo, $admin);
+        $state = fetchPortalAfterWrite($pdo, $admin, []);
         $state['message'] = 'Welcome back, ' . $admin['full_name'] . '.';
         respondJson(200, $state);
     }
@@ -899,8 +965,10 @@ try {
             );
         }
 
-        unset($_SESSION['admin_id']);
-        session_regenerate_id(true);
+        unset($_SESSION['admin_id'], $_SESSION['admin_expires_at']);
+        if (!session_regenerate_id(true)) {
+            throw new RuntimeException('Could not rotate the staff session.');
+        }
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
         respondJson(200, [
@@ -915,11 +983,7 @@ try {
     $admin = requireAdminAuth($pdo);
 
     if ($method === 'GET' && in_array($action, ['dashboard', 'state', 'list'], true)) {
-        $search  = trim((string) ($_GET['search'] ?? ''));
-        $status  = trim((string) ($_GET['status'] ?? 'All'));
-        $sortBy  = trim((string) ($_GET['sort_by'] ?? 'check_in'));
-        $sortDir = trim((string) ($_GET['sort_dir'] ?? 'ASC'));
-        respondJson(200, fetchPortalState($pdo, $admin, $search, $status, $sortBy, $sortDir));
+        respondJson(200, fetchPortalState($pdo, $admin, $_GET));
     }
 
     // All state-mutating operations must use POST and pass CSRF validation
@@ -1003,7 +1067,7 @@ try {
         );
         $pdo->commit();
 
-        $state                = fetchPortalState($pdo, $admin);
+        $state                = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['booking_ref'] = $bookingRef;
         $state['message']     = sprintf('Reservation %s created for %s.', $bookingRef, $parsed['guest_name']);
         respondJson(201, $state);
@@ -1016,17 +1080,23 @@ try {
             respondJson(422, ['ok' => false, 'error' => 'Valid reservation ID is required.']);
         }
 
+        $parsed = validateAdminBookingInput($body);
+        $pdo->beginTransaction();
+        $locked = lockAndPriceAdminSuitesInTransaction($pdo, $parsed, $bookingId, false);
+
         $existingStmt = $pdo->prepare(
-            'SELECT b.*, COALESCE(s.name, b.suite_code, \'Heritage Suite\') AS suite_name
+            'SELECT b.booking_ref, b.guest_name, b.guest_phone, b.check_in, b.check_out,
+                    b.total_guests, b.guests, b.status, b.total_price,
+                    COALESCE((SELECT s.name FROM suites s WHERE s.suite_code = b.suite_code), b.suite_code) AS suite_name
              FROM bookings b
-             LEFT JOIN suites s ON s.suite_code = b.suite_code
              WHERE b.id = :id
-             LIMIT 1'
+             FOR UPDATE'
         );
         $existingStmt->execute([':id' => $bookingId]);
         $existing = $existingStmt->fetch();
 
         if (!$existing) {
+            $pdo->rollBack();
             respondJson(404, ['ok' => false, 'error' => 'Reservation record not found.']);
         }
 
@@ -1042,11 +1112,6 @@ try {
         $oldSuiteLabel = count($existingItems) > 0
             ? implode(' + ', array_map(static fn(array $r): string => sprintf('%s [%dg]', $r['suite_name'] ?? $r['suite_code'], (int) $r['guests_allocated']), $existingItems))
             : (string) $existing['suite_name'];
-
-        $parsed = validateAdminBookingInput($body);
-
-        $pdo->beginTransaction();
-        $locked = lockAndPriceAdminSuitesInTransaction($pdo, $parsed, $bookingId, false);
 
         $newSuiteLabel = implode(' + ', array_map(
             static fn(array $i): string => sprintf('%s [%dg]', $i['suite_name'], $i['guests_allocated']),
@@ -1138,7 +1203,7 @@ try {
         );
         $pdo->commit();
 
-        $state            = fetchPortalState($pdo, $admin);
+        $state            = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['message'] = sprintf('Reservation %s updated.', $existing['booking_ref']);
         respondJson(200, $state);
     }
@@ -1153,29 +1218,51 @@ try {
             respondJson(422, ['ok' => false, 'error' => 'Valid reservation ID and target status are required.']);
         }
 
-        $rowStmt = $pdo->prepare(
-            'SELECT b.id, b.booking_ref, b.guest_name, b.status, COALESCE(s.name, b.suite_code, \'Heritage Suite\') AS suite_name
-             FROM bookings b
-             LEFT JOIN suites s ON s.suite_code = b.suite_code
-             WHERE b.id = :id
-             LIMIT 1'
-        );
+        $pdo->beginTransaction();
+        $rowSql = 'SELECT booking_ref, guest_name, status, suite_code, check_in, check_out FROM bookings WHERE id = :id';
+        $holdsInventory = statusHoldsInventory($newStatus);
+        if ($holdsInventory) {
+            $snapshotStmt = $pdo->prepare($rowSql);
+            $snapshotStmt->execute([':id' => $bookingId]);
+            $snapshot = $snapshotStmt->fetch();
+            if (!$snapshot) {
+                $pdo->rollBack();
+                respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
+            }
+            $suiteCodes = loadAdminBookingSuiteCodes($pdo, $bookingId, (string) $snapshot['suite_code']);
+            lockAdminSuitesInTransaction($pdo, $suiteCodes);
+        }
+
+        $rowStmt = $pdo->prepare($rowSql . ' FOR UPDATE');
         $rowStmt->execute([':id' => $bookingId]);
         $booking = $rowStmt->fetch();
 
         if (!$booking) {
+            $pdo->rollBack();
             respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
         }
 
         $oldStatus = (string) $booking['status'];
+        if ($holdsInventory) {
+            $currentCodes = loadAdminBookingSuiteCodes($pdo, $bookingId, (string) $booking['suite_code'], true);
+            if ($currentCodes !== $suiteCodes) {
+                $pdo->rollBack();
+                respondJson(409, ['ok' => false, 'error' => 'The assigned suites changed. Refresh the reservation and try again.']);
+            }
+            if (!statusHoldsInventory($oldStatus)) {
+                rejectAdminBookingConflict($pdo, $suiteCodes, $booking['check_in'], $booking['check_out'], $bookingId);
+            }
+        }
 
-        $pdo->beginTransaction();
         $updStmt = $pdo->prepare('UPDATE bookings SET status = :status WHERE id = :id');
         $updStmt->execute([
             ':status' => $newStatus,
             ':id'     => $bookingId,
         ]);
 
+        $suiteNameStmt = $pdo->prepare('SELECT name FROM suites WHERE suite_code = :code');
+        $suiteNameStmt->execute([':code' => $booking['suite_code']]);
+        $suiteName = $suiteNameStmt->fetchColumn() ?: $booking['suite_code'];
         insertAuditLog(
             $pdo,
             (string) $booking['booking_ref'],
@@ -1185,12 +1272,12 @@ try {
                 $oldStatus,
                 $newStatus,
                 $booking['guest_name'],
-                $booking['suite_name']
+                $suiteName
             )
         );
         $pdo->commit();
 
-        $state            = fetchPortalState($pdo, $admin);
+        $state            = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['message'] = sprintf('%s marked as %s.', $booking['booking_ref'], $newStatus);
         respondJson(200, $state);
     }
@@ -1202,15 +1289,16 @@ try {
             respondJson(422, ['ok' => false, 'error' => 'Valid reservation ID is required.']);
         }
 
-        $rowStmt = $pdo->prepare('SELECT id, booking_ref, guest_name, total_price FROM bookings WHERE id = :id LIMIT 1');
+        $pdo->beginTransaction();
+        $rowStmt = $pdo->prepare('SELECT id, booking_ref, guest_name, total_price FROM bookings WHERE id = :id FOR UPDATE');
         $rowStmt->execute([':id' => $bookingId]);
         $booking = $rowStmt->fetch();
 
         if (!$booking) {
+            $pdo->rollBack();
             respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
         }
 
-        $pdo->beginTransaction();
         $delStmt = $pdo->prepare('DELETE FROM bookings WHERE id = :id');
         $delStmt->execute([':id' => $bookingId]);
 
@@ -1222,7 +1310,7 @@ try {
         );
         $pdo->commit();
 
-        $state            = fetchPortalState($pdo, $admin);
+        $state            = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['message'] = sprintf('Reservation %s deleted.', $booking['booking_ref']);
         respondJson(200, $state);
     }
@@ -1322,7 +1410,7 @@ try {
         );
         $pdo->commit();
 
-        $state                       = fetchPortalState($pdo, $admin);
+        $state                       = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['created_suite_code'] = $suiteCode;
         $state['message']            = sprintf('Suite "%s" added (€%.2f/nt · Max %d guests).', $name, $nightlyRate, $maxGuests);
         respondJson(201, $state);
@@ -1331,35 +1419,47 @@ try {
     // Action: Update Suite Rate & Maintenance Availability
     if ($action === 'update_suite') {
         $suiteCode   = trim((string) ($body['suite_code'] ?? ''));
-        $nightlyRate = isset($body['nightly_rate']) ? (float) $body['nightly_rate'] : null;
-        $isAvailable = isset($body['is_available']) ? ((int) $body['is_available'] === 1 ? 1 : 0) : null;
+        $nightlyRate = $body['nightly_rate'] ?? null;
+        $isAvailable = $body['is_available'] ?? null;
 
         if ($suiteCode === '') {
             respondJson(422, ['ok' => false, 'error' => 'Suite code is required.']);
         }
+        if ($nightlyRate === null && $isAvailable === null) {
+            respondJson(422, ['ok' => false, 'error' => 'Provide a nightly rate or an availability setting.']);
+        }
+        if ($nightlyRate !== null) {
+            if (!is_numeric($nightlyRate) || !is_finite((float) $nightlyRate)) {
+                respondJson(422, ['ok' => false, 'error' => 'Enter a valid nightly rate.']);
+            }
+            $nightlyRate = round((float) $nightlyRate, 2);
+            if ($nightlyRate < 50 || $nightlyRate > 5000) {
+                respondJson(422, ['ok' => false, 'error' => 'Nightly rate must be between €50.00 and €5,000.00.']);
+            }
+        }
+        if ($isAvailable !== null && !in_array($isAvailable, [0, 1, '0', '1'], true)) {
+            respondJson(422, ['ok' => false, 'error' => 'Provide a valid availability setting.']);
+        }
 
-        $suiteStmt = $pdo->prepare('SELECT * FROM suites WHERE suite_code = :code LIMIT 1');
+        $pdo->beginTransaction();
+        $suiteStmt = $pdo->prepare('SELECT name, kicker, nightly_rate, is_available FROM suites WHERE suite_code = :code FOR UPDATE');
         $suiteStmt->execute([':code' => $suiteCode]);
         $suite = $suiteStmt->fetch();
 
         if (!$suite) {
+            $pdo->rollBack();
             respondJson(404, ['ok' => false, 'error' => 'Heritage suite not found.']);
         }
 
-        $newRate  = $nightlyRate !== null ? round($nightlyRate, 2) : (float) $suite['nightly_rate'];
-        $newAvail = $isAvailable !== null ? $isAvailable : (int) $suite['is_available'];
+        $newRate   = $nightlyRate ?? (float) $suite['nightly_rate'];
+        $newAvail  = (int) ($isAvailable ?? $suite['is_available']);
+        $newKicker = (string) $suite['kicker'];
 
-        if ($newRate < 50 || $newRate > 5000) {
-            respondJson(422, ['ok' => false, 'error' => 'Nightly rate must be between €50.00 and €5,000.00.']);
+        if ($nightlyRate !== null) {
+            $wingLabel = trim(explode('·', $newKicker, 2)[0]);
+            $newKicker = sprintf('%s · €%d/nt', $wingLabel, (int) round($newRate));
         }
 
-        // Keep kicker rate display synchronized (e.g. "Bridge View · €240/nt")
-        $oldKicker = (string) $suite['kicker'];
-        $parts     = explode('·', $oldKicker);
-        $wingLabel = trim($parts[0] ?? 'Heritage Wing');
-        $newKicker = sprintf('%s · €%d/nt', $wingLabel, (int) round($newRate));
-
-        $pdo->beginTransaction();
         $updSuite = $pdo->prepare(
             'UPDATE suites
              SET nightly_rate = :rate,
@@ -1393,7 +1493,7 @@ try {
         );
         $pdo->commit();
 
-        $state            = fetchPortalState($pdo, $admin);
+        $state            = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['message'] = sprintf('%s updated (€%.2f/nt · %s).', $suite['name'], $newRate, $newAvail === 1 ? 'Available' : 'Maintenance');
         respondJson(200, $state);
     }
@@ -1403,6 +1503,7 @@ try {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log('Mostar staff API request failed: ' . get_class($e));
     respondJson(500, [
         'ok'    => false,
         'error' => 'Internal server error while processing database operation.',

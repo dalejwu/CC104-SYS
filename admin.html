@@ -7,8 +7,9 @@
   <meta name="description" content="Production operations portal for Mostar City Heritage Hotel Booking System — arrivals, departures, reservations, suite rates, guests, and audit logs." />
   <link rel="icon" type="image/svg+xml" href="favicon-admin.svg" />
   <link rel="alternate icon" href="favicon-admin.svg" />
-  <link rel="stylesheet" href="admin.css" />
-  <script src="admin.js" defer></script>
+  <link rel="stylesheet" href="motion.css?v=20261201" />
+  <link rel="stylesheet" href="admin.css?v=20261201" />
+  <script src="admin.js?v=20261201" defer></script>
 </head>
 <body>
   <div class="admin-layout" id="admin-layout">
@@ -106,13 +107,13 @@
       <!-- Top Operational Bar (< 80px height) -->
       <header class="admin-topbar">
         <div class="topbar-left">
-          <button class="icon-btn desktop-collapse-trigger" id="desktop-collapse-btn" type="button" aria-label="Toggle navigation sidebar" title="Toggle navigation sidebar">
+          <button class="icon-btn desktop-collapse-trigger" id="desktop-collapse-btn" type="button" aria-label="Toggle navigation sidebar" aria-controls="admin-sidebar" title="Toggle navigation sidebar">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round" />
             </svg>
           </button>
           <div class="topbar-titles">
-            <h1 class="topbar-heading" id="view-heading">Operations Overview</h1>
+            <h1 class="topbar-heading" id="view-heading" tabindex="-1">Operations Overview</h1>
             <p class="topbar-sub" id="view-subheading">Live front-desk telemetry for Mostar City Heritage Sanctuary</p>
           </div>
         </div>
@@ -437,7 +438,7 @@
   <!-- ==========================================
        MODAL 1: NEW WALK-IN RESERVATION (#walkin-modal)
        ========================================== -->
-  <div class="overlay-backdrop" id="walkin-modal" role="dialog" aria-modal="true" aria-labelledby="walkin-modal-title" hidden>
+  <div class="overlay-backdrop" id="walkin-modal" role="dialog" aria-modal="true" aria-labelledby="walkin-modal-title" hidden inert>
     <div class="modal-dialog">
       <header class="overlay-header">
         <div>
@@ -528,7 +529,7 @@
   <!-- ==========================================
        DRAWER: EDIT RESERVATION (#edit-drawer)
        ========================================== -->
-  <div class="overlay-backdrop drawer-backdrop" id="edit-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-drawer-title" hidden>
+  <div class="overlay-backdrop drawer-backdrop" id="edit-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-drawer-title" hidden inert>
     <aside class="drawer-panel">
       <header class="overlay-header">
         <div>
@@ -627,7 +628,7 @@
   <!-- ==========================================
        MODAL 2: ADD NEW HERITAGE SUITE (#add-suite-modal)
        ========================================== -->
-  <div class="overlay-backdrop" id="add-suite-modal" role="dialog" aria-modal="true" aria-labelledby="add-suite-modal-title" hidden>
+  <div class="overlay-backdrop" id="add-suite-modal" role="dialog" aria-modal="true" aria-labelledby="add-suite-modal-title" hidden inert>
     <div class="modal-dialog">
       <header class="overlay-header">
         <div>

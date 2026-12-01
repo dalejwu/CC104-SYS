@@ -1,0 +1,4 @@
+RedirectMatch 404 "(?i)(?:^|/)(?:scratch|\.git|\.codex)(?:/|$)"
+<FilesMatch "(?i)\.(?:sql|log)$">
+    Require all denied
+</FilesMatch>
