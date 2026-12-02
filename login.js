@@ -15,18 +15,18 @@
   const alertText = document.getElementById("alert-text");
   const activeSessionBanner = document.getElementById("active-session-banner");
   const activeSessionUser = document.getElementById("active-session-user");
+  const isFilePreview = window.location.protocol === "file:";
 
   let csrfToken = "";
+  let invalidField = null;
 
   // Show / Hide password toggle
   if (passwordToggleBtn && loginPassword) {
     passwordToggleBtn.addEventListener("click", () => {
       const isPassword = loginPassword.type === "password";
       loginPassword.type = isPassword ? "text" : "password";
-      if (eyeShow && eyeHide) {
-        eyeShow.hidden = isPassword;
-        eyeHide.hidden = !isPassword;
-      }
+      eyeShow?.toggleAttribute("hidden", isPassword);
+      eyeHide?.toggleAttribute("hidden", !isPassword);
       passwordToggleBtn.setAttribute(
         "aria-label",
         isPassword ? "Hide password" : "Show password"
@@ -42,16 +42,27 @@
   }
 
   function clearAlert() {
-    if (!loginAlert) return;
-    loginAlert.hidden = true;
+    invalidField?.removeAttribute("aria-invalid");
+    invalidField?.removeAttribute("aria-describedby");
+    invalidField = null;
+    if (loginAlert) loginAlert.hidden = true;
+  }
+
+  function showFieldError(field, message) {
+    showAlert(message);
+    invalidField = field;
+    field?.setAttribute("aria-invalid", "true");
+    field?.setAttribute("aria-describedby", "alert-text");
+    field?.focus();
   }
 
   function setLoading(loading) {
     if (!submitBtn) return;
     submitBtn.disabled = loading;
+    submitBtn.setAttribute("aria-busy", String(loading));
     if (btnSpinner) btnSpinner.hidden = !loading;
     if (btnText) {
-      btnText.textContent = loading ? "Authenticating..." : "Sign In to Operations Portal";
+      btnText.textContent = loading ? "Signing in…" : "Sign in";
     }
   }
 
@@ -84,28 +95,38 @@
     }
   }
 
-  const initialSession = probeSession();
+  const initialSession = isFilePreview ? Promise.resolve() : probeSession();
+
+  for (const field of [loginUsername, loginPassword]) {
+    field?.addEventListener("input", () => {
+      if (!invalidField || invalidField === field) clearAlert();
+    });
+  }
 
   if (loginForm) {
     loginForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (submitBtn?.disabled) return;
       clearAlert();
 
       const username = loginUsername ? loginUsername.value.trim() : "";
       const password = loginPassword ? loginPassword.value : "";
 
       if (!username) {
-        showAlert("Please enter your administrator username.");
-        if (loginUsername) loginUsername.focus();
+        showFieldError(loginUsername, "Enter your username.");
         return;
       }
       if (!password) {
-        showAlert("Please enter your password.");
-        if (loginPassword) loginPassword.focus();
+        showFieldError(loginPassword, "Enter your password.");
+        return;
+      }
+      if (isFilePreview) {
+        showAlert("Open this page through the hotel’s web server to sign in.");
         return;
       }
 
       setLoading(true);
+      let signedIn = false;
 
       try {
         await initialSession;
@@ -130,10 +151,9 @@
         const data = await res.json();
 
         if (res.ok && data.ok) {
-          showAlert("Access granted. Loading Operations Portal...", "success");
-          setTimeout(() => {
-            window.location.replace("admin.html");
-          }, 350);
+          signedIn = true;
+          showAlert("Signed in. Opening your dashboard…", "success");
+          window.location.replace("admin.html");
         } else {
           if (res.status === 403) csrfToken = "";
           showAlert(data.error || "Invalid administrator credentials. Please check your username and password.");
@@ -145,7 +165,7 @@
       } catch (err) {
         showAlert("Unable to connect to the operations portal. Please try again.");
       } finally {
-        setLoading(false);
+        if (!signedIn) setLoading(false);
       }
     });
   }

@@ -105,19 +105,6 @@ function ensureAdminSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS `booking_logs` (
-          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-          `booking_ref` VARCHAR(40) NOT NULL,
-          `action` VARCHAR(80) NOT NULL,
-          `details` VARCHAR(500) NOT NULL,
-          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          PRIMARY KEY (`id`),
-          KEY `idx_booking_logs_ref` (`booking_ref`),
-          KEY `idx_booking_logs_created` (`created_at`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-
     $colStmt = $pdo->query("SHOW COLUMNS FROM `suites` LIKE 'is_available'");
     if (!$colStmt->fetch()) {
         $pdo->exec("ALTER TABLE `suites` ADD COLUMN `is_available` TINYINT(1) NOT NULL DEFAULT 1 AFTER `max_guests`");
@@ -126,15 +113,6 @@ function ensureAdminSchema(PDO $pdo): void
     $phoneColStmt = $pdo->query("SHOW COLUMNS FROM `bookings` LIKE 'guest_phone'");
     if (!$phoneColStmt->fetch()) {
         $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `guest_phone` VARCHAR(40) NOT NULL DEFAULT '' AFTER `guest_email`");
-    }
-
-    $extraColStmt = $pdo->query("SHOW COLUMNS FROM `booking_items` LIKE 'extra_guests'");
-    if (!$extraColStmt->fetch()) {
-        $pdo->exec("
-            ALTER TABLE `booking_items`
-            ADD COLUMN `extra_guests` TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER `guests_allocated`,
-            ADD COLUMN `extra_bedding_fee` DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER `extra_guests`
-        ");
     }
 
     $statusColStmt = $pdo->query("SHOW COLUMNS FROM `bookings` LIKE 'status'");
@@ -216,18 +194,6 @@ function generateBookingRef(PDO $pdo): string
         }
     }
     return 'MST-' . strtoupper(bin2hex(random_bytes(3)));
-}
-
-function insertAuditLog(PDO $pdo, string $bookingRef, string $action, string $details): void
-{
-    $stmt = $pdo->prepare(
-        'INSERT INTO booking_logs (booking_ref, action, details) VALUES (:booking_ref, :action, :details)'
-    );
-    $stmt->execute([
-        ':booking_ref' => mb_substr($bookingRef, 0, 40),
-        ':action'      => mb_substr($action, 0, 80),
-        ':details'     => mb_substr($details, 0, 500),
-    ]);
 }
 
 function validateAdminBookingInput(array $input): array
@@ -741,15 +707,15 @@ function fetchPortalState(
     $bookings = $bookingsStmt->fetchAll();
 
     // Load booking_items for all visible bookings + arrivals + departures
-    $allIdsMap = [];
+    $nightsByBookingId = [];
     foreach ([$bookings, $todayArrivals, $todayDepartures] as $collection) {
         foreach ($collection as $r) {
-            $allIdsMap[(int) $r['id']] = true;
+            $nightsByBookingId[(int) $r['id']] = max(1, (int) $r['nights']);
         }
     }
     $itemsByBookingId = [];
-    if (count($allIdsMap) > 0) {
-        $allIds       = array_keys($allIdsMap);
+    if (count($nightsByBookingId) > 0) {
+        $allIds       = array_keys($nightsByBookingId);
         $placeholders = implode(',', array_fill(0, count($allIds), '?'));
         $itemsStmt    = $pdo->prepare("
             SELECT
@@ -775,11 +741,11 @@ function fetchPortalState(
             $bId   = (int) $itRow['booking_id'];
             $alloc = (int) $itRow['guests_allocated'];
             $maxG  = max(1, (int) ($itRow['max_guests'] ?? 4));
-            $extra = max((int) ($itRow['extra_guests'] ?? 0), max(0, $alloc - $maxG));
+            [$extra, $fee] = bookingItemBedding($itRow, $nightsByBookingId[$bId]);
             $itRow['guests_allocated']  = $alloc;
             $itRow['max_guests']        = $maxG;
             $itRow['extra_guests']      = $extra;
-            $itRow['extra_bedding_fee'] = (float) ($itRow['extra_bedding_fee'] ?? 0);
+            $itRow['extra_bedding_fee'] = $fee;
             $itRow['nightly_rate']      = (float) $itRow['nightly_rate'];
             $itRow['subtotal']          = (float) $itRow['subtotal'];
             $itemsByBookingId[$bId][]   = $itRow;

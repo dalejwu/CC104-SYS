@@ -3,26 +3,34 @@
 
   const VIEW_META = {
     dashboard: {
-      title: "Operations Overview",
-      subtitle: "Live front-desk telemetry for Mostar City Heritage Sanctuary",
+      title: "Dashboard",
+      subtitle: "Front desk overview",
     },
     reservations: {
-      title: "Reservations Ledger",
-      subtitle: "Search, filter, sort, create walk-ins, and manage guest folios",
+      title: "Reservations",
+      subtitle: "Bookings and guest folios",
     },
     suites: {
-      title: "Heritage Suites & Rates",
-      subtitle: "Configure nightly rates and maintenance availability across all 5 suites",
+      title: "Suites & Rates",
+      subtitle: "Nightly rates and availability",
     },
     guests: {
-      title: "Guest Directory",
-      subtitle: "Cumulative stay history, folio spend, and repeat booking profiles",
+      title: "Guests",
+      subtitle: "Guest profiles and stay history",
     },
     logs: {
-      title: "Operational Audit Logs",
-      subtitle: "Chronological record of status changes, booking edits, and rate updates",
+      title: "Audit Logs",
+      subtitle: "Booking and suite changes",
     },
   };
+
+  const LOCAL_SUITE_PHOTOS = new Map([
+    ["stari-most", "assets/suites/stari_most_suite.jpg"],
+    ["kujundziluk", "assets/suites/kujundziluk_loft.jpg"],
+    ["koski-suite", "assets/suites/koski_suite.jpg"],
+    ["kajtaz-villa", "assets/suites/kajtaz_villa.jpg"],
+    ["neretva-studio", "assets/suites/neretva_studio.jpg"],
+  ]);
 
   const state = {
     csrfToken: "",
@@ -39,7 +47,7 @@
       gross_revenue: 0,
       active_bookings: 0,
       occupied_suites: 0,
-      total_suites: 5,
+      total_suites: 0,
       occupancy_rate: 0,
       pending_requests: 0,
       status_counts: {
@@ -59,14 +67,19 @@
     logs: [],
   };
   let portalLoadVersion = 0;
-  let portalWriteVersion = 0;
+  let pendingPortalWrites = 0;
+  let renderedReservationQuery = null;
 
   // DOM References
   const layoutEl = document.getElementById("admin-layout");
+  const mainEl = layoutEl?.querySelector(".admin-main");
+  const skipLinkEl = layoutEl?.querySelector(".skip-link");
   const sidebarEl = document.getElementById("admin-sidebar");
   const sidebarBackdrop = document.getElementById("sidebar-backdrop");
-  const desktopCollapseBtn = document.getElementById("desktop-collapse-btn");
+  const sidebarToggleBtn = document.getElementById("sidebar-toggle-btn");
+  const mobileSidebarBtn = document.getElementById("mobile-sidebar-btn");
   const mobileSidebar = window.matchMedia("(max-width: 1023px)");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const viewHeadingEl = document.getElementById("view-heading");
   const viewSubheadingEl = document.getElementById("view-subheading");
@@ -84,6 +97,7 @@
   const navGuestsCount = document.getElementById("nav-guests-count");
 
   // Dashboard Elements
+  const deskTodayEl = document.getElementById("desk-today");
   const kpiRevenueEl = document.getElementById("kpi-revenue");
   const kpiActiveEl = document.getElementById("kpi-active");
   const kpiOccupancyEl = document.getElementById("kpi-occupancy");
@@ -101,7 +115,6 @@
   const resTable = document.getElementById("reservations-table");
   const resTbody = document.getElementById("reservations-tbody");
   const exportCsvBtn = document.getElementById("export-csv-btn");
-  const openWalkinBtn = document.getElementById("open-walkin-btn");
   const topbarWalkinBtn = document.getElementById("topbar-walkin-btn");
   const refreshPortalBtn = document.getElementById("refresh-portal-btn");
 
@@ -230,7 +243,7 @@
     }, 4000);
   }
 
-  function setFormError(el, message) {
+  function setFormError(el, message, reveal = false) {
     if (!el) return;
     if (!message) {
       el.hidden = true;
@@ -238,6 +251,7 @@
     } else {
       el.hidden = false;
       el.textContent = message;
+      if (reveal) el.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
   }
 
@@ -268,6 +282,19 @@
     if (document.activeElement !== opener) viewHeadingEl?.focus({ preventScroll: true });
   }
 
+  function containTabFocus(event, container) {
+    const controls = Array.from(container.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"))
+      .filter((control) => control.tabIndex >= 0 && !control.matches(":disabled") && control.getClientRects().length);
+    if (!controls.length) return;
+
+    const current = controls.indexOf(document.activeElement);
+    const edge = event.shiftKey ? 0 : controls.length - 1;
+    if (current !== -1 && current !== edge) return;
+
+    event.preventDefault();
+    controls[event.shiftKey ? controls.length - 1 : 0].focus();
+  }
+
   // ==========================================
   // 1. VIEW ROUTER (#dashboard, #reservations, #suites, #guests, #logs)
   // ==========================================
@@ -276,8 +303,9 @@
     return Object.prototype.hasOwnProperty.call(VIEW_META, raw) ? raw : "dashboard";
   }
 
-  function activateView(viewKey) {
+  function activateView(viewKey, focusHeading = false) {
     const target = Object.prototype.hasOwnProperty.call(VIEW_META, viewKey) ? viewKey : "dashboard";
+    const changed = state.activeView !== target;
     state.activeView = target;
 
     document.querySelectorAll(".admin-view").forEach((section) => {
@@ -300,7 +328,12 @@
     if (viewHeadingEl) viewHeadingEl.textContent = meta.title;
     if (viewSubheadingEl) viewSubheadingEl.textContent = meta.subtitle;
 
-    closeMobileDrawer();
+    const focusRoute = changed && focusHeading && !activeOverlay;
+    closeMobileDrawer({ returnFocus: !focusRoute });
+    if (focusRoute) {
+      viewHeadingEl?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   }
 
   function openMobileDrawer() {
@@ -308,23 +341,37 @@
     layoutEl.classList.add("is-drawer-open");
     if (sidebarBackdrop) sidebarBackdrop.hidden = false;
     updateSidebarAccessibility();
+    const currentLink = sidebarEl?.querySelector('.nav-link[aria-current="page"]');
+    currentLink?.focus();
+    if (currentLink && document.activeElement !== currentLink) {
+      requestAnimationFrame(() => {
+        if (layoutEl.classList.contains("is-drawer-open") && !sidebarEl.contains(document.activeElement)) {
+          currentLink.focus();
+        }
+      });
+    }
   }
 
-  function closeMobileDrawer() {
+  function closeMobileDrawer({ returnFocus = true } = {}) {
     if (!layoutEl) return;
-    if (mobileSidebar.matches && sidebarEl?.contains(document.activeElement)) {
-      desktopCollapseBtn?.focus({ preventScroll: true });
-    }
+    const restoreFocus = returnFocus && mobileSidebar.matches && (
+      layoutEl.classList.contains("is-drawer-open") || sidebarEl?.contains(document.activeElement)
+    );
     layoutEl.classList.remove("is-drawer-open");
     if (sidebarBackdrop) sidebarBackdrop.hidden = true;
     updateSidebarAccessibility();
+    if (restoreFocus) mobileSidebarBtn?.focus({ preventScroll: true });
   }
 
   function updateSidebarAccessibility() {
-    const drawerOpen = layoutEl.classList.contains("is-drawer-open");
+    const drawerOpen = mobileSidebar.matches && layoutEl.classList.contains("is-drawer-open");
     const expanded = mobileSidebar.matches ? drawerOpen : !layoutEl.classList.contains("is-sidebar-collapsed");
     if (sidebarEl) sidebarEl.inert = mobileSidebar.matches && !drawerOpen;
-    desktopCollapseBtn?.setAttribute("aria-expanded", String(expanded));
+    if (mainEl) mainEl.inert = drawerOpen;
+    if (skipLinkEl) skipLinkEl.inert = drawerOpen;
+    sidebarToggleBtn?.setAttribute("aria-expanded", String(expanded));
+    sidebarToggleBtn?.setAttribute("aria-label", mobileSidebar.matches ? "Close navigation" : expanded ? "Collapse navigation" : "Expand navigation");
+    mobileSidebarBtn?.setAttribute("aria-expanded", String(drawerOpen));
   }
 
   // ==========================================
@@ -367,6 +414,7 @@
 
     if (response.status === 401 && action !== "login") {
       state.authenticated = false;
+      updateCsvExportAvailability();
       window.location.replace("login.html");
       throw new Error(data.error || "Session expired. Please sign in.");
     }
@@ -378,7 +426,7 @@
     return data;
   }
 
-  function hydratePortalState(data) {
+  function hydratePortalState(data, query) {
     if (!data) return;
     state.authenticated = Boolean(data.authenticated);
     if (data.csrf_token) state.csrfToken = data.csrf_token;
@@ -393,6 +441,17 @@
 
     if (serverDateEl && data.server_date) {
       serverDateEl.textContent = data.server_date;
+      serverDateEl.dateTime = data.server_date;
+    }
+    if (deskTodayEl && data.server_date) {
+      const serverDate = new Date(`${data.server_date}T00:00:00Z`);
+      if (!Number.isNaN(serverDate.getTime())) {
+        deskTodayEl.dateTime = data.server_date;
+        deskTodayEl.textContent = serverDate.toLocaleDateString(document.documentElement.lang || undefined, {
+          dateStyle: "full",
+          timeZone: "UTC",
+        });
+      }
     }
     if (dbStatusDot) {
       dbStatusDot.classList.remove("is-offline");
@@ -402,6 +461,8 @@
     renderSuiteSelectOptions();
     renderDashboard();
     renderReservations();
+    renderedReservationQuery = Array.isArray(data.bookings) ? query : null;
+    updateCsvExportAvailability();
     renderSuites();
     renderGuests();
     renderLogs();
@@ -425,13 +486,31 @@
     }).toString();
   }
 
+  function canExportReservations() {
+    return state.authenticated && pendingPortalWrites === 0 && renderedReservationQuery === reservationQuery();
+  }
+
+  function updateCsvExportAvailability() {
+    if (!exportCsvBtn) return;
+    exportCsvBtn.disabled = !canExportReservations();
+    exportCsvBtn.title = exportCsvBtn.disabled ? "Export is available after the current results load" : "";
+  }
+
+  function invalidateReservationResults() {
+    renderedReservationQuery = null;
+    updateCsvExportAvailability();
+  }
+
   async function loadPortalData() {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
     const query = reservationQuery();
     const version = ++portalLoadVersion;
+    invalidateReservationResults();
     try {
       const data = await apiRequest("dashboard", { query });
       if (version === portalLoadVersion && query === reservationQuery()) {
-        hydratePortalState(data);
+        hydratePortalState(data, query);
       }
     } catch (err) {
       if (version === portalLoadVersion && query === reservationQuery()) throw err;
@@ -440,17 +519,29 @@
 
   async function writePortalData(action, body) {
     const query = reservationQuery();
-    const writeVersion = portalWriteVersion;
-    const data = await apiRequest(action, { method: "POST", query, body });
-    portalLoadVersion += 1;
-    const anotherWriteFinished = writeVersion !== portalWriteVersion;
-    portalWriteVersion += 1;
-    if (data.state_refresh_failed || anotherWriteFinished || query !== reservationQuery()) {
-      loadPortalData().catch(() => showToast("Changes saved. Refresh the portal to update the view.", true));
-    } else {
-      hydratePortalState(data);
+    const version = portalLoadVersion;
+    pendingPortalWrites += 1;
+    updateCsvExportAvailability();
+    try {
+      const data = await apiRequest(action, { method: "POST", query, body });
+      const superseded = version !== portalLoadVersion;
+      portalLoadVersion += 1;
+      invalidateReservationResults();
+      if (data.state_refresh_failed || superseded || query !== reservationQuery()) {
+        loadPortalData().catch(() => showToast("Changes saved. Refresh the portal to update the view.", true));
+      } else {
+        hydratePortalState(data, query);
+      }
+      return data;
+    } catch (err) {
+      if (state.authenticated) {
+        loadPortalData().catch(() => showToast("Refresh the portal to load current reservations.", true));
+      }
+      throw err;
+    } finally {
+      pendingPortalWrites -= 1;
+      updateCsvExportAvailability();
     }
-    return data;
   }
 
   async function bootstrapSession() {
@@ -503,6 +594,11 @@
     return state.suites.find((s) => s.suite_code === suiteCode) || null;
   }
 
+  function formatCount(value, unit) {
+    const count = Number(value);
+    return `${count} ${unit}${count === 1 ? "" : "s"}`;
+  }
+
   function formatBookingSuitesLabel(record) {
     if (Array.isArray(record.items) && record.items.length > 1) {
       return `${record.items.length} Suites (${record.items.map((it) => `${it.suite_name || it.suite_code} [${Number(it.guests_allocated || 1)}g]`).join(" + ")})`;
@@ -523,13 +619,13 @@
       kpiOccupancyBar.style.width = `${Math.min(100, Math.max(0, Number(k.occupancy_rate)))}%`;
     }
     if (kpiOccupancySub) {
-      kpiOccupancySub.textContent = `${Number(k.occupied_suites)} of ${Number(k.total_suites || 5)} heritage suites occupied`;
+      kpiOccupancySub.textContent = `${Number(k.occupied_suites)} of ${Number(k.total_suites ?? state.suites.length)} heritage suites occupied`;
     }
     if (kpiPendingEl) kpiPendingEl.textContent = String(k.pending_requests);
 
     const totalResCount = k.status_counts?.All ?? state.bookings.length;
     if (navResCount) navResCount.textContent = String(totalResCount);
-    if (navSuitesCount) navSuitesCount.textContent = String(state.suites.length || 5);
+    if (navSuitesCount) navSuitesCount.textContent = String(state.suites.length);
     if (navGuestsCount) navGuestsCount.textContent = String(state.guests.length);
 
     // Today's Arrivals
@@ -557,7 +653,7 @@
                     <strong class="ops-guest-name">${escapeHtml(item.guest_name)}</strong>
                     <span class="status-badge" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
                   </div>
-                  <span class="ops-item-sub tabular">${escapeHtml(item.suite_name)} · ${Number(item.guests)} guests · ${Number(item.nights)} nights (${formatEuro(item.total_price)})</span>
+                  <span class="ops-item-sub tabular">${escapeHtml(item.suite_name)} · ${formatCount(item.guests, "guest")} · ${formatCount(item.nights, "night")} (${formatEuro(item.total_price)})</span>
                   ${note}
                 </div>
                 <div class="ops-item-actions">
@@ -654,7 +750,7 @@
         }
         const reqText = suiteMetaParts.length
           ? `<span class="cell-secondary" title="${suiteMetaParts.join(" · ")}">${suiteMetaParts.join(" · ")}</span>`
-          : `<span class="cell-secondary">${Number(b.guests)} guests · ${Number(b.nights)} nights</span>`;
+          : `<span class="cell-secondary">${formatCount(b.guests, "guest")} · ${formatCount(b.nights, "night")}</span>`;
 
         const contactLine = b.guest_phone
           ? `${escapeHtml(b.guest_email)} · ${escapeHtml(b.guest_phone)}`
@@ -675,7 +771,7 @@
             </td>
             <td class="tabular">
               <span class="cell-primary">${escapeHtml(b.check_in)} → ${escapeHtml(b.check_out)}</span>
-              <span class="cell-secondary">${Number(b.nights)} ${Number(b.nights) === 1 ? "night" : "nights"} · ${Number(b.guests)} ${Number(b.guests) === 1 ? "guest" : "guests"}</span>
+              <span class="cell-secondary">${formatCount(b.nights, "night")} · ${formatCount(b.guests, "guest")}</span>
             </td>
             <td class="tabular">
               <span class="cell-primary">${formatEuro(b.total_price)}</span>
@@ -696,6 +792,43 @@
       .join("");
   }
 
+  function renderReservationSort() {
+    const ascending = state.sortDir === "ASC";
+    resTable?.querySelectorAll("[data-sort]").forEach((button) => {
+      const isCurrent = button.dataset.sort === state.sortBy;
+      const header = button.closest("th");
+      button.classList.toggle("is-sorted", isCurrent);
+      if (isCurrent) header?.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      else header?.removeAttribute("aria-sort");
+      const indicator = button.querySelector(".sort-indicator");
+      if (indicator) indicator.textContent = isCurrent ? (ascending ? "↑" : "↓") : "↕";
+    });
+  }
+
+  function getSuitePhoto(suite) {
+    const localPhoto = LOCAL_SUITE_PHOTOS.get(suite.suite_code);
+    if (localPhoto) return localPhoto;
+
+    const assetRoot = new URL("assets/", window.location.href);
+    const gallery = Array.isArray(suite.gallery_list) ? suite.gallery_list : [];
+    for (const value of gallery) {
+      if (typeof value !== "string") continue;
+      try {
+        const photo = value.trim();
+        if (photo.startsWith("assets/")) {
+          const assetUrl = new URL(photo, window.location.href);
+          if (assetUrl.pathname.startsWith(assetRoot.pathname)) return assetUrl.href;
+          continue;
+        }
+        const url = new URL(photo);
+        if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) return url.href;
+      } catch {
+        continue;
+      }
+    }
+    return "";
+  }
+
   function renderSuites() {
     if (!suitesGridEl) return;
 
@@ -712,16 +845,20 @@
         const toggleLabel = isAvailable ? "Set Maintenance" : "Restore Availability";
         const rateVal = Number(s.nightly_rate).toFixed(2);
         const inputId = `suite-rate-${s.suite_code}`;
+        const wing = String(s.kicker || "").split(" · €")[0];
+        const suiteSubtitle = [wing, s.suite_code].filter(Boolean).join(" · ");
+        const photo = getSuitePhoto(s);
+        const photoMarkup = photo
+          ? `<img class="suite-card-photo" src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+          : "";
 
         return `
           <article class="${cardClass}" data-suite-card="${escapeHtml(s.suite_code)}">
+            <div class="suite-card-media" aria-hidden="true">${photoMarkup}</div>
             <div class="suite-card-top">
-              <div class="suite-head-row">
-                <div>
-                  <h2 class="suite-title">${escapeHtml(s.name)}</h2>
-                  <p class="suite-code-sub tabular">${escapeHtml(s.suite_code)} · ${escapeHtml(s.kicker)}</p>
-                </div>
-                <img class="suite-pin-img" src="${escapeHtml(s.pin_icon_url)}" alt="" width="48" height="48" />
+              <div>
+                <h2 class="suite-title">${escapeHtml(s.name)}</h2>
+                <p class="suite-code-sub">${escapeHtml(suiteSubtitle)}</p>
               </div>
               <p class="suite-desc">${escapeHtml(s.description)}</p>
               <div class="suite-stats-row tabular">
@@ -965,6 +1102,8 @@
     }
     if (!containerEl) return;
 
+    const focused = document.activeElement;
+    const focusedSuite = containerEl.contains(focused) ? focused.dataset.trayToggle || focused.dataset.trayStep : "";
     containerEl.innerHTML = state.suites
       .map((s) => {
         const sc = s.suite_code;
@@ -984,6 +1123,7 @@
               type="button"
               class="admin-tray-toggle"
               data-tray-toggle="${escapeHtml(sc)}"
+              aria-pressed="${isSelected}"
               ${disabledToggle ? "disabled" : ""}
             >
               <span class="admin-tray-check" aria-hidden="true">${isSelected ? "✓" : ""}</span>
@@ -1008,6 +1148,14 @@
         `;
       })
       .join("");
+
+    if (focusedSuite) {
+      const suite = CSS.escape(focusedSuite);
+      const step = focused.dataset.delta;
+      const priorStep = step && containerEl.querySelector(`[data-tray-step="${suite}"][data-delta="${step}"]:not(:disabled)`);
+      const toggle = containerEl.querySelector(`[data-tray-toggle="${suite}"]:not(:disabled)`);
+      (priorStep || toggle)?.focus({ preventScroll: true });
+    }
   }
 
   function bindAdminTrayInteractions(containerEl, getTray, setTray, options, onUpdate) {
@@ -1234,7 +1382,7 @@
 
     const calc = computeMultiSuiteFolio(walkinTray, walkinCheckIn.value, walkinCheckOut.value);
     if (!calc.valid) {
-      setFormError(walkinError, calc.error);
+      setFormError(walkinError, calc.error, true);
       return;
     }
 
@@ -1258,7 +1406,7 @@
       closeWalkinModal();
       showToast(data.message || "Walk-in reservation created.");
     } catch (err) {
-      setFormError(walkinError, err.message);
+      setFormError(walkinError, err.message, true);
     } finally {
       if (submitWalkinBtn) submitWalkinBtn.disabled = false;
     }
@@ -1270,7 +1418,7 @@
 
     const calc = computeMultiSuiteFolio(editTray, editCheckIn.value, editCheckOut.value);
     if (!calc.valid) {
-      setFormError(editError, calc.error);
+      setFormError(editError, calc.error, true);
       return;
     }
 
@@ -1295,7 +1443,7 @@
       closeEditDrawer();
       showToast(data.message || "Reservation changes saved.");
     } catch (err) {
-      setFormError(editError, err.message);
+      setFormError(editError, err.message, true);
     } finally {
       if (submitEditBtn) submitEditBtn.disabled = false;
     }
@@ -1316,11 +1464,11 @@
     const amenitiesVal = addSuiteAmenities ? addSuiteAmenities.value.trim() : "";
 
     if (nameVal.length < 2) {
-      setFormError(addSuiteError, "Please enter a valid suite name (2–120 characters).");
+      setFormError(addSuiteError, "Enter a suite name between 2 and 120 characters.", true);
       return;
     }
     if (descVal.length < 5) {
-      setFormError(addSuiteError, "Please provide a brief suite description (at least 5 characters).");
+      setFormError(addSuiteError, "Enter a description of at least 5 characters.", true);
       return;
     }
 
@@ -1341,7 +1489,7 @@
       closeAddSuiteModal();
       showToast(data.message || `Suite "${nameVal}" added.`);
     } catch (err) {
-      setFormError(addSuiteError, err.message);
+      setFormError(addSuiteError, err.message, true);
     } finally {
       if (submitAddSuiteBtn) submitAddSuiteBtn.disabled = false;
     }
@@ -1358,7 +1506,7 @@
       closeEditDrawer();
       showToast(data.message || "Reservation record deleted.");
     } catch (err) {
-      setFormError(editError, err.message);
+      setFormError(editError, err.message, true);
     } finally {
       if (deleteBookingBtn) deleteBookingBtn.disabled = false;
     }
@@ -1378,6 +1526,8 @@
   }
 
   function exportReservationsCsv() {
+    if (!canExportReservations()) return;
+
     if (!state.bookings.length) {
       showToast("No reservations in the current view to export.", true);
       return;
@@ -1443,31 +1593,29 @@
   // ==========================================
   function bindEvents() {
     window.addEventListener("hashchange", () => {
-      activateView(resolveRouteFromHash());
+      activateView(resolveRouteFromHash(), true);
     });
     document.querySelector(".sidebar-nav")?.addEventListener("click", (event) => {
-      if (event.target.closest(".nav-link")) closeMobileDrawer();
+      const navLink = event.target.closest(".nav-link");
+      if (mobileSidebar.matches && navLink?.dataset.view === state.activeView) {
+        closeMobileDrawer({ returnFocus: false });
+        viewHeadingEl?.focus({ preventScroll: true });
+      }
     });
 
     if (sidebarBackdrop) {
       sidebarBackdrop.addEventListener("click", closeMobileDrawer);
     }
     mobileSidebar.addEventListener("change", closeMobileDrawer);
-    if (desktopCollapseBtn) {
-      desktopCollapseBtn.addEventListener("click", () => {
-        if (!layoutEl) return;
-        if (mobileSidebar.matches) {
-          if (layoutEl.classList.contains("is-drawer-open")) {
-            closeMobileDrawer();
-          } else {
-            openMobileDrawer();
-          }
-        } else {
-          layoutEl.classList.toggle("is-sidebar-collapsed");
-          updateSidebarAccessibility();
-        }
-      });
-    }
+    mobileSidebarBtn?.addEventListener("click", openMobileDrawer);
+    sidebarToggleBtn?.addEventListener("click", () => {
+      if (mobileSidebar.matches) {
+        closeMobileDrawer();
+      } else {
+        layoutEl.classList.toggle("is-sidebar-collapsed");
+        updateSidebarAccessibility();
+      }
+    });
 
     if (refreshPortalBtn) {
       refreshPortalBtn.addEventListener("click", async () => {
@@ -1480,10 +1628,8 @@
       });
     }
 
-    // Open Walk-In Modal triggers
-    [openWalkinBtn, topbarWalkinBtn].forEach((btn) => {
-      if (btn) btn.addEventListener("click", () => openWalkinModal(btn));
-    });
+    // Open the walk-in form from the top bar on any view.
+    topbarWalkinBtn?.addEventListener("click", () => openWalkinModal(topbarWalkinBtn));
     if (closeWalkinBtn) closeWalkinBtn.addEventListener("click", closeWalkinModal);
     if (cancelWalkinBtn) cancelWalkinBtn.addEventListener("click", closeWalkinModal);
     if (walkinModal) {
@@ -1547,8 +1693,26 @@
     }
     if (addSuiteForm) addSuiteForm.addEventListener("submit", handleAddSuiteSubmit);
 
+    suitesGridEl?.addEventListener("error", (event) => {
+      if (event.target.matches(".suite-card-photo")) event.target.remove();
+    }, true);
+
     // Delegated clicks inside main content (1-click check-in/out, edit drawer, suite controls, repeat guest stay)
     document.addEventListener("click", (event) => {
+      const deskJump = event.target.closest("a[data-desk-jump]");
+      if (deskJump && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const target = document.getElementById(deskJump.hash.slice(1));
+        if (target) {
+          event.preventDefault();
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({
+            block: "start",
+            behavior: reducedMotion.matches || target.matches("main") ? "instant" : "smooth",
+          });
+          return;
+        }
+      }
+
       const quickBtn = event.target.closest("[data-quick-id]");
       if (quickBtn) {
         handleQuickStatusChange(Number(quickBtn.dataset.quickId), quickBtn.dataset.quickStatus, quickBtn);
@@ -1592,8 +1756,13 @@
     // Debounced Search on Reservations
     if (resSearchInput) {
       resSearchInput.addEventListener("input", () => {
-        state.search = resSearchInput.value.trim();
-        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        const query = resSearchInput.value.trim();
+        if (state.search === query) return;
+        state.search = query;
+        // Invalidate held results before the debounced request starts.
+        portalLoadVersion += 1;
+        invalidateReservationResults();
+        clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(() => {
           loadPortalData().catch((err) => showToast(err.message, true));
         }, 220);
@@ -1609,7 +1778,7 @@
         statusFilterBar.querySelectorAll(".filter-tab").forEach((btn) => {
           const active = btn === tab;
           btn.classList.toggle("is-active", active);
-          btn.setAttribute("aria-selected", active ? "true" : "false");
+          btn.setAttribute("aria-pressed", String(active));
         });
         loadPortalData().catch((err) => showToast(err.message, true));
       });
@@ -1628,15 +1797,7 @@
           state.sortDir = "ASC";
         }
 
-        resTable.querySelectorAll(".sort-btn").forEach((btn) => {
-          const isCurrent = btn === sortBtn;
-          btn.classList.toggle("is-sorted", isCurrent);
-          const ind = btn.querySelector(".sort-indicator");
-          if (ind) {
-            ind.textContent = isCurrent ? (state.sortDir === "ASC" ? "↑" : "↓") : "↕";
-          }
-        });
-
+        renderReservationSort();
         loadPortalData().catch((err) => showToast(err.message, true));
       });
     }
@@ -1668,6 +1829,7 @@
           await apiRequest("logout", { method: "POST" });
           state.authenticated = false;
           portalLoadVersion += 1;
+          updateCsvExportAvailability();
           window.location.replace("login.html");
         } catch (err) {
           showToast(err instanceof TypeError ? "Unable to sign out. Check your connection and try again." : err.message, true);
@@ -1679,6 +1841,12 @@
 
     // Escape key closes active modal/drawer
     window.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") {
+        if (activeOverlay) containTabFocus(event, activeOverlay);
+        else if (sidebarEl && mobileSidebar.matches && layoutEl?.classList.contains("is-drawer-open")) {
+          containTabFocus(event, sidebarEl);
+        }
+      }
       if (event.key === "Escape") {
         if (activeOverlay === walkinModal && walkinModal) closeWalkinModal();
         else if (activeOverlay === editDrawer && editDrawer) closeEditDrawer();
@@ -1710,6 +1878,8 @@
   }
 
   activateView(resolveRouteFromHash());
+  renderReservationSort();
+  updateCsvExportAvailability();
   bindEvents();
   bootstrapSession();
 })();

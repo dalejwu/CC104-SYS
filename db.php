@@ -117,6 +117,8 @@ function ensureUpgradedSchema(PDO $pdo): void
           `booking_id` INT UNSIGNED NOT NULL,
           `suite_code` VARCHAR(40) NOT NULL,
           `guests_allocated` TINYINT UNSIGNED NOT NULL DEFAULT 2,
+          `extra_guests` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+          `extra_bedding_fee` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
           `nightly_rate` DECIMAL(10, 2) NOT NULL,
           `subtotal` DECIMAL(10, 2) NOT NULL,
           PRIMARY KEY (`id`),
@@ -133,6 +135,28 @@ function ensureUpgradedSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
+    $itemColumns = $pdo->query('SHOW COLUMNS FROM `booking_items`')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('extra_guests', $itemColumns, true) || !in_array('extra_bedding_fee', $itemColumns, true)) {
+        $pdo->exec("
+            ALTER TABLE `booking_items`
+            ADD COLUMN IF NOT EXISTS `extra_guests` TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER `guests_allocated`,
+            ADD COLUMN IF NOT EXISTS `extra_bedding_fee` DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER `extra_guests`
+        ");
+    }
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `booking_logs` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `booking_ref` VARCHAR(40) NOT NULL,
+          `action` VARCHAR(80) NOT NULL,
+          `details` VARCHAR(500) NOT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_booking_logs_ref` (`booking_ref`),
+          KEY `idx_booking_logs_created` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
     // Backfill `booking_items` for any existing bookings without items
     $pdo->exec("
         INSERT INTO `booking_items` (`booking_id`, `suite_code`, `guests_allocated`, `nightly_rate`, `subtotal`)
@@ -142,6 +166,38 @@ function ensureUpgradedSchema(PDO $pdo): void
         LEFT JOIN `booking_items` bi ON bi.`booking_id` = b.`id`
         WHERE bi.`id` IS NULL AND b.`suite_code` IS NOT NULL
     ");
+}
+
+function insertAuditLog(PDO $pdo, string $bookingRef, string $action, string $details): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO booking_logs (booking_ref, action, details) VALUES (:booking_ref, :action, :details)'
+    );
+    $stmt->execute([
+        ':booking_ref' => mb_substr($bookingRef, 0, 40),
+        ':action'      => mb_substr($action, 0, 80),
+        ':details'     => mb_substr($details, 0, 500),
+    ]);
+}
+
+function bookingItemBedding(array $item, int $nights): array
+{
+    $extra = (int) $item['extra_guests'];
+    $fee = (float) $item['extra_bedding_fee'];
+    if ($extra > 0 && $fee > 0) {
+        return [$extra, $fee];
+    }
+
+    // Older guest bookings stored the surcharge only in the line subtotal.
+    $candidateGuests = $extra ?: max(0, (int) $item['guests_allocated'] - (int) $item['max_guests']);
+    $deltaCents = (int) round((float) $item['subtotal'] * 100)
+        - (int) round((float) $item['nightly_rate'] * 100) * $nights;
+    if ($candidateGuests > 0 && $deltaCents === $candidateGuests * $nights * 3500
+        && ($fee === 0.0 || (int) round($fee * 100) === $deltaCents)) {
+        return [$candidateGuests, $deltaCents / 100];
+    }
+
+    return [$extra, $fee];
 }
 
 /**

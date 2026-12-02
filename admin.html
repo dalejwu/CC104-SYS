@@ -4,32 +4,38 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mostar Heritage Hotel · Admin Operations Portal</title>
-  <meta name="description" content="Production operations portal for Mostar City Heritage Hotel Booking System — arrivals, departures, reservations, suite rates, guests, and audit logs." />
+  <meta name="description" content="The Mostar Heritage Hotel staff portal for reservations, arrivals, suite rates, and guest records." />
   <link rel="icon" type="image/svg+xml" href="favicon-admin.svg" />
   <link rel="alternate icon" href="favicon-admin.svg" />
   <link rel="stylesheet" href="motion.css?v=20261201" />
-  <link rel="stylesheet" href="admin.css?v=20261201" />
-  <script src="admin.js?v=20261201" defer></script>
+  <link rel="stylesheet" href="admin.css?v=20261202-nav" />
+  <script src="admin.js?v=20261202-nav" defer></script>
 </head>
-<body>
+<body class="admin-portal">
   <div class="admin-layout" id="admin-layout">
+    <a class="skip-link" href="#admin-content" data-desk-jump>Skip to content</a>
     <!-- Mobile Drawer Backdrop (< 1024px) -->
     <div class="sidebar-backdrop" id="sidebar-backdrop" hidden aria-hidden="true"></div>
 
     <!-- 260px Fixed / Collapsible Sidebar -->
     <aside class="admin-sidebar" id="admin-sidebar" aria-label="Operations navigation">
       <div class="sidebar-brand">
+        <button class="icon-btn brand-mark" id="sidebar-toggle-btn" type="button" aria-label="Collapse navigation" aria-controls="admin-sidebar" aria-expanded="true">
+          <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path id="staff-arch-mark" d="M3 29h30M6 28V13L18 7l12 6v15M6 15h24M11 28v-5a7 7 0 0 1 14 0v5" />
+          </svg>
+        </button>
         <div class="brand-identity">
           <div class="brand-title-row">
             <span class="status-dot" id="db-status-dot" title="MySQL hotelbookingsystem connected" aria-hidden="true"></span>
             <strong class="brand-name">Mostar Heritage</strong>
           </div>
-          <span class="brand-sub">Operations Portal</span>
+          <span class="brand-sub">Staff portal</span>
         </div>
       </div>
 
       <nav class="sidebar-nav" aria-label="Portal views">
-        <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-current="page">
+        <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-label="Dashboard" aria-current="page">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <rect x="3" y="3" width="7" height="9" rx="1.5" />
             <rect x="14" y="3" width="7" height="5" rx="1.5" />
@@ -39,7 +45,7 @@
           <span class="nav-label">Dashboard</span>
         </a>
 
-        <a class="nav-link" href="#reservations" data-view="reservations">
+        <a class="nav-link" href="#reservations" data-view="reservations" aria-label="Reservations">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <rect x="3" y="4" width="18" height="17" rx="2" />
             <path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" />
@@ -48,7 +54,7 @@
           <span class="nav-count tabular" id="nav-reservations-count">0</span>
         </a>
 
-        <a class="nav-link" href="#suites" data-view="suites">
+        <a class="nav-link" href="#suites" data-view="suites" aria-label="Suites &amp; Rates">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M3 21h18M5 21V9a7 7 0 0 1 14 0v12" stroke-linecap="round" stroke-linejoin="round" />
             <path d="M9 21v-6a3 3 0 0 1 6 0v6" stroke-linecap="round" stroke-linejoin="round" />
@@ -57,7 +63,7 @@
           <span class="nav-count tabular" id="nav-suites-count">5</span>
         </a>
 
-        <a class="nav-link" href="#guests" data-view="guests">
+        <a class="nav-link" href="#guests" data-view="guests" aria-label="Guests">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="9" cy="7" r="4" />
             <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" stroke-linecap="round" />
@@ -67,7 +73,7 @@
           <span class="nav-count tabular" id="nav-guests-count">0</span>
         </a>
 
-        <a class="nav-link" href="#logs" data-view="logs">
+        <a class="nav-link" href="#logs" data-view="logs" aria-label="Audit Logs">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="12" cy="12" r="9" />
@@ -77,23 +83,23 @@
       </nav>
 
       <div class="sidebar-aux">
-        <a class="aux-link" href="index.html">
+        <a class="aux-link" href="index.html" aria-label="Guest homepage">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <span>View Guest Sanctuary</span>
+          <span>Guest homepage</span>
         </a>
       </div>
 
       <footer class="sidebar-footer">
         <div class="admin-profile">
-          <div class="admin-avatar" id="admin-avatar" aria-hidden="true">DP</div>
+          <div class="admin-avatar" id="admin-avatar" aria-hidden="true"></div>
           <div class="admin-meta">
-            <strong class="admin-name" id="admin-user-name" title="Dale Pana">Dale Pana</strong>
-            <span class="role-badge" id="admin-user-role">Operations Director</span>
+            <strong class="admin-name" id="admin-user-name">Staff</strong>
+            <span class="role-badge" id="admin-user-role"></span>
           </div>
         </div>
-        <button class="btn-secondary btn-logout" id="admin-logout-btn" type="button" title="Sign out of Admin Operations Portal">
+        <button class="btn-secondary btn-logout" id="admin-logout-btn" type="button" aria-label="Sign out" title="Sign out of Admin Operations Portal">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -107,26 +113,26 @@
       <!-- Top Operational Bar (< 80px height) -->
       <header class="admin-topbar">
         <div class="topbar-left">
-          <button class="icon-btn desktop-collapse-trigger" id="desktop-collapse-btn" type="button" aria-label="Toggle navigation sidebar" aria-controls="admin-sidebar" title="Toggle navigation sidebar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round" />
+          <button class="icon-btn brand-mark mobile-sidebar-trigger" id="mobile-sidebar-btn" type="button" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false">
+            <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <use href="#staff-arch-mark" />
             </svg>
           </button>
           <div class="topbar-titles">
-            <h1 class="topbar-heading" id="view-heading" tabindex="-1">Operations Overview</h1>
-            <p class="topbar-sub" id="view-subheading">Live front-desk telemetry for Mostar City Heritage Sanctuary</p>
+            <h1 class="topbar-heading" id="view-heading" tabindex="-1">Dashboard</h1>
+            <p class="topbar-sub" id="view-subheading">Front desk overview</p>
           </div>
         </div>
 
         <div class="topbar-right">
-          <span class="server-date-tag tabular" id="server-date-display">2026-11-05</span>
+          <time class="server-date-tag tabular" id="server-date-display"></time>
           <button class="btn-secondary" id="refresh-portal-btn" type="button" aria-label="Refresh portal data">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span class="hide-xs">Sync</span>
+            <span class="hide-xs">Refresh</span>
           </button>
-          <button class="btn-primary" id="topbar-walkin-btn" type="button">
+          <button class="btn-primary" id="topbar-walkin-btn" type="button" aria-label="New Walk-In">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path d="M12 5v14M5 12h14" stroke-linecap="round" />
             </svg>
@@ -139,12 +145,23 @@
       <div class="portal-toast" id="portal-toast" role="status" aria-live="polite" hidden></div>
 
       <!-- Main Content Container -->
-      <main class="admin-content" id="admin-content">
+      <main class="admin-content" id="admin-content" tabindex="-1">
 
         <!-- ==========================================
              VIEW 1: DASHBOARD (#dashboard)
              ========================================== -->
         <section class="admin-view is-active" id="view-dashboard" aria-labelledby="view-heading">
+          <div class="desk-hero">
+            <div class="desk-hero-copy">
+              <h2 class="desk-hero-title">Today in Mostar</h2>
+              <p class="desk-today"><time id="desk-today"></time></p>
+              <div class="desk-hero-actions" aria-label="Jump to today’s queues">
+                <a href="#arrivals-heading" data-desk-jump>Arrivals <span aria-hidden="true">↓</span></a>
+                <a href="#departures-heading" data-desk-jump>Departures <span aria-hidden="true">↓</span></a>
+              </div>
+            </div>
+            <img class="desk-hero-photo" src="assets/suites/stari_most_suite.jpg" width="840" height="480" alt="" decoding="async" />
+          </div>
           <!-- 4-Card KPI Strip -->
           <div class="kpi-grid" aria-label="Key performance indicators">
             <article class="kpi-card">
@@ -180,8 +197,8 @@
             <section class="ops-panel" aria-labelledby="arrivals-heading">
               <div class="panel-header">
                 <div>
-                  <h2 class="panel-title" id="arrivals-heading">Today's Arrivals</h2>
-                  <p class="panel-desc">Scheduled check-ins with 1-click key handover</p>
+                  <h2 class="panel-title" id="arrivals-heading" tabindex="-1">Today’s arrivals</h2>
+                  <p class="panel-desc">Guests due to check in today</p>
                 </div>
                 <span class="count-tag tabular" id="arrivals-count-badge">0</span>
               </div>
@@ -193,8 +210,8 @@
             <section class="ops-panel" aria-labelledby="departures-heading">
               <div class="panel-header">
                 <div>
-                  <h2 class="panel-title" id="departures-heading">Today's Departures &amp; In-House</h2>
-                  <p class="panel-desc">Active suites ready for folio settlement &amp; check-out</p>
+                  <h2 class="panel-title" id="departures-heading" tabindex="-1">Departures &amp; in-house</h2>
+                  <p class="panel-desc">Checked-in guests and stays ending today</p>
                 </div>
                 <span class="count-tag tabular" id="departures-count-badge">0</span>
               </div>
@@ -221,7 +238,7 @@
                   class="form-input search-input"
                   id="res-search-input"
                   type="search"
-                  placeholder="Search MST-XXXX, guest, email, or suite..."
+                  placeholder="Guest, reference, email, or suite"
                   autocomplete="off"
                 />
               </div>
@@ -233,45 +250,39 @@
                   </svg>
                   <span>Export CSV</span>
                 </button>
-                <button class="btn-primary" id="open-walkin-btn" type="button">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-                  </svg>
-                  <span>New Walk-In Reservation</span>
-                </button>
               </div>
             </div>
 
             <!-- Status Filters -->
-            <div class="status-filter-bar" id="status-filter-bar" role="tablist" aria-label="Filter reservations by status">
-              <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-status="All">
+            <div class="status-filter-bar" id="status-filter-bar" role="group" aria-label="Filter reservations by status">
+              <button class="filter-tab is-active" type="button" aria-pressed="true" data-status="All">
                 <span>All</span>
                 <span class="filter-count tabular" id="count-status-All">0</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Pending">
+              <button class="filter-tab" type="button" aria-pressed="false" data-status="Pending">
                 <span>Pending</span>
                 <span class="filter-count tabular" id="count-status-Pending">0</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Confirmed">
+              <button class="filter-tab" type="button" aria-pressed="false" data-status="Confirmed">
                 <span>Confirmed</span>
                 <span class="filter-count tabular" id="count-status-Confirmed">0</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Checked-In">
+              <button class="filter-tab" type="button" aria-pressed="false" data-status="Checked-In">
                 <span>Checked-In</span>
                 <span class="filter-count tabular" id="count-status-Checked-In">0</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Checked-Out">
+              <button class="filter-tab" type="button" aria-pressed="false" data-status="Checked-Out">
                 <span>Checked-Out</span>
                 <span class="filter-count tabular" id="count-status-Checked-Out">0</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-status="Cancelled">
+              <button class="filter-tab" type="button" aria-pressed="false" data-status="Cancelled">
                 <span>Cancelled</span>
                 <span class="filter-count tabular" id="count-status-Cancelled">0</span>
               </button>
             </div>
 
             <!-- Sortable Reservations Datagrid -->
-            <div class="table-scroll-wrap">
+            <div class="table-scroll-wrap" role="region" aria-label="Reservations table" tabindex="0">
               <table class="admin-table" id="reservations-table">
                 <thead>
                   <tr>
@@ -293,7 +304,7 @@
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col">
+                    <th scope="col" aria-sort="ascending">
                       <button class="sort-btn is-sorted" type="button" data-sort="check_in">
                         <span>Check-In / Out</span>
                         <span class="sort-indicator" aria-hidden="true">↑</span>
@@ -327,19 +338,13 @@
              ========================================== -->
         <section class="admin-view" id="view-suites" aria-label="Suites and nightly rates" hidden>
           <div class="suites-toolbar">
-            <div class="suites-toolbar-info">
-              <h2 class="panel-title">Heritage Suites Inventory &amp; Pricing</h2>
-              <p class="panel-desc">Add new suites, adjust nightly rates, or toggle maintenance visibility on the guest portal.</p>
-            </div>
-            <div class="toolbar-actions">
-              <span class="count-tag tabular" id="suites-total-badge">5 suites</span>
-              <button class="btn-primary" id="open-add-suite-btn" type="button">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-                </svg>
-                <span>Add New Suite</span>
-              </button>
-            </div>
+            <span class="count-tag tabular" id="suites-total-badge"></span>
+            <button class="btn-primary" id="open-add-suite-btn" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+              </svg>
+              <span>Add suite</span>
+            </button>
           </div>
           <div class="suites-grid" id="suites-grid">
             <!-- Populated by admin.js for all suites -->
@@ -362,14 +367,14 @@
                   class="form-input search-input"
                   id="guest-search-input"
                   type="search"
-                  placeholder="Filter guests by name, email, or suite..."
+                  placeholder="Search name, email, or suite"
                   autocomplete="off"
                 />
               </div>
               <span class="count-tag tabular" id="guests-total-label">0 guests</span>
             </div>
 
-            <div class="table-scroll-wrap">
+            <div class="table-scroll-wrap" role="region" aria-label="Guest directory table" tabindex="0">
               <table class="admin-table" id="guests-table">
                 <thead>
                   <tr>
@@ -406,14 +411,14 @@
                   class="form-input search-input"
                   id="logs-search-input"
                   type="search"
-                  placeholder="Filter logs by reference (MST-XXXX), action, or staff note..."
+                  placeholder="Search reference, action, or note"
                   autocomplete="off"
                 />
               </div>
               <span class="count-tag tabular" id="logs-total-label">0 events</span>
             </div>
 
-            <div class="table-scroll-wrap">
+            <div class="table-scroll-wrap" role="region" aria-label="Audit log table" tabindex="0">
               <table class="admin-table" id="logs-table">
                 <thead>
                   <tr>
@@ -442,8 +447,8 @@
     <div class="modal-dialog">
       <header class="overlay-header">
         <div>
-          <h2 class="overlay-title" id="walkin-modal-title">New Walk-In Reservation</h2>
-          <p class="overlay-sub">Register an immediate front-desk or telephone reservation</p>
+          <h2 class="overlay-title" id="walkin-modal-title">New walk-in</h2>
+          <p class="overlay-sub">Create a reservation for a guest at the desk or on the phone.</p>
         </div>
         <button class="icon-btn" id="close-walkin-btn" type="button" aria-label="Close walk-in reservation modal">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -517,12 +522,11 @@
         </div>
 
         <div class="form-error-msg" id="walkin-error" role="alert" hidden></div>
-
-        <footer class="overlay-footer">
-          <button class="btn-secondary" id="cancel-walkin-btn" type="button">Cancel</button>
-          <button class="btn-primary" id="submit-walkin-btn" type="submit">Create Reservation</button>
-        </footer>
       </form>
+      <footer class="overlay-footer">
+        <button class="btn-secondary" id="cancel-walkin-btn" type="button">Cancel</button>
+        <button class="btn-primary" id="submit-walkin-btn" type="submit" form="walkin-form">Create reservation</button>
+      </footer>
     </div>
   </div>
 
@@ -537,7 +541,7 @@
             <h2 class="overlay-title" id="edit-drawer-title">Edit Reservation</h2>
             <span class="ref-code-badge tabular" id="edit-ref-badge">MST-0000</span>
           </div>
-          <p class="overlay-sub">Modify dates, suite assignment, guest details, or lifecycle status</p>
+          <p class="overlay-sub">Update the guest, dates, suites, or status.</p>
         </div>
         <button class="icon-btn" id="close-drawer-btn" type="button" aria-label="Close edit reservation drawer">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -613,15 +617,14 @@
         </div>
 
         <div class="form-error-msg" id="edit-error" role="alert" hidden></div>
-
-        <footer class="overlay-footer drawer-footer">
-          <button class="btn-danger" id="delete-booking-btn" type="button">Delete Record</button>
-          <div class="drawer-footer-right">
-            <button class="btn-secondary" id="cancel-drawer-btn" type="button">Close</button>
-            <button class="btn-primary" id="submit-edit-btn" type="submit">Save Changes</button>
-          </div>
-        </footer>
       </form>
+      <footer class="overlay-footer drawer-footer">
+        <button class="btn-danger" id="delete-booking-btn" type="button">Delete reservation</button>
+        <div class="drawer-footer-right">
+          <button class="btn-secondary" id="cancel-drawer-btn" type="button">Close</button>
+          <button class="btn-primary" id="submit-edit-btn" type="submit" form="edit-booking-form">Save changes</button>
+        </div>
+      </footer>
     </aside>
   </div>
 
@@ -632,8 +635,8 @@
     <div class="modal-dialog">
       <header class="overlay-header">
         <div>
-          <h2 class="overlay-title" id="add-suite-modal-title">Add New Heritage Suite</h2>
-          <p class="overlay-sub">Create a new suite in inventory and publish live to the Guest Sanctuary</p>
+          <h2 class="overlay-title" id="add-suite-modal-title">Add a suite</h2>
+          <p class="overlay-sub">Set the suite details shown to guests.</p>
         </div>
         <button class="icon-btn" id="close-add-suite-btn" type="button" aria-label="Close add suite modal">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -704,12 +707,11 @@
         </div>
 
         <div class="form-error-msg" id="add-suite-error" role="alert" hidden></div>
-
-        <footer class="overlay-footer">
-          <button class="btn-secondary" id="cancel-add-suite-btn" type="button">Cancel</button>
-          <button class="btn-primary" id="submit-add-suite-btn" type="submit">Add Heritage Suite</button>
-        </footer>
       </form>
+      <footer class="overlay-footer">
+        <button class="btn-secondary" id="cancel-add-suite-btn" type="button">Cancel</button>
+        <button class="btn-primary" id="submit-add-suite-btn" type="submit" form="add-suite-form">Add suite</button>
+      </footer>
     </div>
   </div>
 </body>

@@ -1208,12 +1208,13 @@
           const sName = it.suite_name || SUITE_INFO[it.suite_code]?.name || it.suite_code;
           const rate = Number(it.nightly_rate || 240).toFixed(2);
           const sub = Number(it.subtotal || rate * nights).toFixed(2);
+          const bedding = Number(it.extra_bedding_fee ?? it.extra_fee ?? 0);
           return `
             <tr>
               <th scope="row">${escapeHtml(sName)}</th>
               <td class="num">${Number(it.guests_allocated || 1)}</td>
               <td class="num">€${rate}</td>
-              <td class="num"><strong>€${sub}</strong></td>
+              <td class="num"><strong>€${sub}</strong>${bedding > 0 ? `<br><small>Includes €${bedding.toFixed(2)} extra bedding</small>` : ""}</td>
             </tr>
           `;
         })
@@ -1736,7 +1737,7 @@
           items: data.created_items,
         };
         const emailNote = data.email_dispatch?.dispatched
-          ? `Confirmation sent to ${data.email_dispatch.recipient}.`
+          ? `Confirmation email accepted for delivery to ${data.email_dispatch.recipient}.`
           : "Email confirmation could not be sent. You can print this receipt.";
 
         resetFormToCreate(payload.suite_code);
