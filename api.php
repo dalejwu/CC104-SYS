@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/mail-transport.php';
 
 $isFontRequest = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && ($_GET['action'] ?? '') === 'font';
 if (!$isFontRequest && session_status() === PHP_SESSION_NONE) {
@@ -205,26 +206,8 @@ function dispatchConfirmationEmail(array $booking, array $items): array
         'Reply-To: concierge@mostar-sanctuary.ba',
     ]);
 
-    $mailSent = false;
-    if (function_exists('mail')) {
-        $smtpHost = (string) (ini_get('SMTP') ?: '127.0.0.1');
-        $smtpPort = (int) (ini_get('smtp_port') ?: 25);
-        $sendmailPath = trim((string) ini_get('sendmail_path'));
-        $canAttemptSmtp = ($sendmailPath !== '');
-        if (!$canAttemptSmtp && $smtpPort > 0) {
-            $sock = @fsockopen($smtpHost, $smtpPort, $errno, $errstr, 0.05);
-            if (is_resource($sock)) {
-                fclose($sock);
-                $canAttemptSmtp = true;
-            }
-        }
-        if ($canAttemptSmtp) {
-            $mailSent = @mail($guestEmail, $subject, $htmlBody, $headers);
-        }
-    }
-
     return [
-        'dispatched' => $mailSent,
+        'dispatched' => sendConfirmationToRelay($guestEmail, $subject, $htmlBody, $headers),
         'recipient'  => $guestEmail,
     ];
 }
@@ -314,7 +297,11 @@ function fetchDashboardState(PDO $pdo, ?string $ownerHash, string $search = '', 
     // Attach booking_items to each booking
     $itemsByBookingId = [];
     if (count($bookings) > 0) {
-        $bookingIds = array_map(static fn(array $r): int => (int) $r['id'], $bookings);
+        $nightsByBookingId = [];
+        foreach ($bookings as $booking) {
+            $nightsByBookingId[(int) $booking['id']] = max(1, (int) ($booking['total_nights'] ?: $booking['nights']));
+        }
+        $bookingIds = array_keys($nightsByBookingId);
         $placeholders = implode(',', array_fill(0, count($bookingIds), '?'));
         $itemsStmt = $pdo->prepare("
             SELECT
@@ -322,10 +309,13 @@ function fetchDashboardState(PDO $pdo, ?string $ownerHash, string $search = '', 
                 bi.booking_id,
                 bi.suite_code,
                 bi.guests_allocated,
+                bi.extra_guests,
+                bi.extra_bedding_fee,
                 bi.nightly_rate,
                 bi.subtotal,
                 s.name AS suite_name,
                 s.kicker AS suite_kicker,
+                s.max_guests,
                 s.pin_icon_url
             FROM booking_items bi
             INNER JOIN suites s ON s.suite_code = bi.suite_code
@@ -335,6 +325,7 @@ function fetchDashboardState(PDO $pdo, ?string $ownerHash, string $search = '', 
         $itemsStmt->execute($bookingIds);
         foreach ($itemsStmt->fetchAll() as $itemRow) {
             $bId = (int) $itemRow['booking_id'];
+            [$itemRow['extra_guests'], $itemRow['extra_bedding_fee']] = bookingItemBedding($itemRow, $nightsByBookingId[$bId]);
             $itemRow['guests_allocated'] = (int) $itemRow['guests_allocated'];
             $itemRow['nightly_rate']     = (float) $itemRow['nightly_rate'];
             $itemRow['subtotal']         = (float) $itemRow['subtotal'];
@@ -755,6 +746,27 @@ function lockAndPriceSuitesInTransaction(PDO $pdo, array $parsed, int $excludeBo
     ];
 }
 
+function insertGuestBookingItems(PDO $pdo, int $bookingId, array $items): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO booking_items
+            (booking_id, suite_code, guests_allocated, extra_guests, extra_bedding_fee, nightly_rate, subtotal)
+         VALUES
+            (:booking_id, :suite_code, :guests_allocated, :extra_guests, :extra_bedding_fee, :nightly_rate, :subtotal)'
+    );
+    foreach ($items as $item) {
+        $stmt->execute([
+            ':booking_id'        => $bookingId,
+            ':suite_code'        => $item['suite_code'],
+            ':guests_allocated'  => $item['guests_allocated'],
+            ':extra_guests'      => $item['extra_guests'],
+            ':extra_bedding_fee' => $item['extra_fee'],
+            ':nightly_rate'      => $item['nightly_rate'],
+            ':subtotal'          => $item['subtotal'],
+        ]);
+    }
+}
+
 try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = (string) ($_GET['action'] ?? '');
@@ -845,22 +857,8 @@ try {
         ]);
         $newId = (int) $pdo->lastInsertId();
 
-        $itemStmt = $pdo->prepare(
-            'INSERT INTO booking_items
-                (booking_id, suite_code, guests_allocated, nightly_rate, subtotal)
-             VALUES
-                (:booking_id, :suite_code, :guests_allocated, :nightly_rate, :subtotal)'
-        );
-        foreach ($locked['items'] as $it) {
-            $itemStmt->execute([
-                ':booking_id'       => $newId,
-                ':suite_code'       => $it['suite_code'],
-                ':guests_allocated' => $it['guests_allocated'],
-                ':nightly_rate'     => $it['nightly_rate'],
-                ':subtotal'         => $it['subtotal'],
-            ]);
-        }
-
+        insertGuestBookingItems($pdo, $newId, $locked['items']);
+        insertAuditLog($pdo, $bookingRef, 'Guest Reservation Created', 'Guest booked through the public reservation portal.');
         $pdo->commit();
 
         try {
@@ -941,22 +939,8 @@ try {
         ]);
 
         $pdo->prepare('DELETE FROM booking_items WHERE booking_id = :id')->execute([':id' => $bookingId]);
-        $itemStmt = $pdo->prepare(
-            'INSERT INTO booking_items
-                (booking_id, suite_code, guests_allocated, nightly_rate, subtotal)
-             VALUES
-                (:booking_id, :suite_code, :guests_allocated, :nightly_rate, :subtotal)'
-        );
-        foreach ($locked['items'] as $it) {
-            $itemStmt->execute([
-                ':booking_id'       => $bookingId,
-                ':suite_code'       => $it['suite_code'],
-                ':guests_allocated' => $it['guests_allocated'],
-                ':nightly_rate'     => $it['nightly_rate'],
-                ':subtotal'         => $it['subtotal'],
-            ]);
-        }
-
+        insertGuestBookingItems($pdo, $bookingId, $locked['items']);
+        insertAuditLog($pdo, $existingRow['booking_ref'], 'Guest Reservation Updated', 'Guest changed the reservation through My bookings.');
         $pdo->commit();
 
         $state = fetchGuestStateAfterWrite($pdo, $ownerHash);
@@ -975,9 +959,10 @@ try {
 
         $ownerHash = getGuestOwnerHash();
         $pdo->beginTransaction();
-        findManageableBooking($pdo, $bookingId, $ownerHash, true);
+        $existingRow = findManageableBooking($pdo, $bookingId, $ownerHash, true);
         $delStmt = $pdo->prepare('DELETE FROM bookings WHERE id = :id AND guest_owner_hash = UNHEX(:owner)');
         $delStmt->execute([':id' => $bookingId, ':owner' => $ownerHash]);
+        insertAuditLog($pdo, $existingRow['booking_ref'], 'Guest Reservation Cancelled', 'Guest cancelled the reservation through My bookings.');
         $pdo->commit();
 
         $state = fetchGuestStateAfterWrite($pdo, $ownerHash);
