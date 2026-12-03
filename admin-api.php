@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 
 const ADMIN_SESSION_MAX_AGE = 86400;
+const ORIGINAL_SUITE_CODES = ['stari-most', 'kujundziluk', 'koski-suite', 'kajtaz-villa', 'neretva-studio'];
 
 $adminCookieOptions = [
     'path'     => '/',
@@ -483,6 +484,65 @@ function attachItemsToBookingRows(array $rows, array $itemsByBookingId, array $s
     return $rows;
 }
 
+function isOriginalSuite(string $suiteCode): bool
+{
+    return in_array(strtolower(trim($suiteCode)), ORIGINAL_SUITE_CODES, true);
+}
+
+function suiteWasStaffCreated(array $suite, array $audits): bool
+{
+    $suiteCode = (string) $suite['suite_code'];
+    if (isOriginalSuite($suiteCode) || count($audits) !== 1) {
+        return false;
+    }
+
+    $audit        = $audits[0];
+    $creationTime = (int) $suite['created_timestamp'];
+    $logTime      = (int) $audit['created_timestamp'];
+    $prefix       = sprintf('Added suite %s (%s) at €', $suite['name'], $suiteCode);
+    $details      = (string) $audit['details'];
+    if ($audit['booking_ref'] !== strtoupper($suiteCode) || $audit['action'] !== 'Suite Created'
+        || $creationTime <= 0 || $logTime < $creationTime || !str_starts_with($details, $prefix)
+        || !preg_match('/\A\d+\.\d{2}\/nt, Max \d+ guests\.(?: Suite ID (\d+)\.)?\z/', substr($details, strlen($prefix)), $matches)) {
+        return false;
+    }
+
+    // Previous versions logged the creation immediately after the insert, without recording the suite ID.
+    return isset($matches[1])
+        ? $matches[1] === (string) $suite['id']
+        : $logTime - $creationTime <= 5;
+}
+
+function countSuiteReservations(PDO $pdo, string $suiteCode): int
+{
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM (
+            SELECT id AS booking_id FROM bookings WHERE suite_code = :primary_suite_code
+            UNION
+            SELECT booking_id FROM booking_items WHERE suite_code = :item_suite_code
+        ) AS suite_reservations
+    ");
+    $stmt->execute([':primary_suite_code' => $suiteCode, ':item_suite_code' => $suiteCode]);
+    return (int) $stmt->fetchColumn();
+}
+
+function respondSuiteHasReservations(array $suite, int $count): never
+{
+    respondJson(409, [
+        'ok' => false,
+        'code' => 'suite_has_reservations',
+        'suite_code' => $suite['suite_code'],
+        'linked_reservations_count' => $count,
+        'error' => sprintf(
+            '%s has %d linked %s. Review the reservations before deleting this suite.',
+            $suite['name'],
+            $count,
+            $count === 1 ? 'reservation' : 'reservations'
+        ),
+    ]);
+}
+
 function fetchPortalState(
     PDO $pdo,
     array $admin,
@@ -490,29 +550,53 @@ function fetchPortalState(
 ): array {
     $search       = is_string($query['search'] ?? null) ? trim($query['search']) : '';
     $statusFilter = is_string($query['status'] ?? null) ? trim($query['status']) : 'All';
+    $suiteFilter  = is_string($query['suite_code'] ?? null) ? trim($query['suite_code']) : '';
     $sortBy       = is_string($query['sort_by'] ?? null) ? trim($query['sort_by']) : 'check_in';
     $sortDir      = is_string($query['sort_dir'] ?? null) ? trim($query['sort_dir']) : 'ASC';
+    $businessDate = (new DateTimeImmutable('today', new DateTimeZone('Europe/Sarajevo')))->format('Y-m-d');
 
     // 1. Suites ordered by id ASC
     $suitesStmt = $pdo->query("
         SELECT
-            id,
-            suite_code,
-            kicker,
-            name,
-            description,
-            nightly_rate,
-            pin_icon_url,
-            max_guests,
-            amenities,
-            gallery_json,
-            is_active,
-            is_available
-        FROM suites
-        WHERE is_active = 1
-        ORDER BY id ASC
+            s.id,
+            s.suite_code,
+            s.kicker,
+            s.name,
+            s.description,
+            s.nightly_rate,
+            s.pin_icon_url,
+            s.max_guests,
+            s.amenities,
+            s.gallery_json,
+            s.is_active,
+            s.is_available,
+            UNIX_TIMESTAMP(s.created_at) AS created_timestamp,
+            COALESCE(r.reservation_count, 0) AS linked_reservations_count
+        FROM suites s
+        LEFT JOIN (
+            SELECT suite_code, COUNT(*) AS reservation_count
+            FROM (
+                SELECT suite_code, id AS booking_id FROM bookings WHERE suite_code IS NOT NULL
+                UNION
+                SELECT suite_code, booking_id FROM booking_items
+            ) AS suite_reservations
+            GROUP BY suite_code
+        ) r ON r.suite_code = s.suite_code
+        WHERE s.is_active = 1
+        ORDER BY s.id ASC
     ");
     $suites = $suitesStmt->fetchAll();
+
+    $creationAuditsBySuiteId = [];
+    $creationAudits = $pdo->query("
+        SELECT s.id AS suite_id, l.booking_ref, l.action, l.details, UNIX_TIMESTAMP(l.created_at) AS created_timestamp
+        FROM suites s
+        INNER JOIN booking_logs l ON l.booking_ref = UPPER(s.suite_code)
+        WHERE s.is_active = 1 AND l.action = 'Suite Created'
+    ");
+    foreach ($creationAudits as $audit) {
+        $creationAuditsBySuiteId[(int) $audit['suite_id']][] = $audit;
+    }
 
     // Compute per-suite booking count & revenue across booking_items (with fallback for legacy rows)
     $suiteStatsRows = $pdo->query("
@@ -544,6 +628,7 @@ function fetchPortalState(
     $suiteMap = [];
     foreach ($suites as &$s) {
         $sc = (string) $s['suite_code'];
+        $s['id']                    = (int) $s['id'];
         $s['nightly_rate']          = (float) $s['nightly_rate'];
         $s['max_guests']            = (int) $s['max_guests'];
         $s['is_active']             = (int) ($s['is_active'] ?? 1);
@@ -553,7 +638,12 @@ function fetchPortalState(
         $s['amenities_list']        = array_values(array_filter(array_map('trim', explode(',', (string) ($s['amenities'] ?? '')))));
         $decodedGallery             = !empty($s['gallery_json']) ? json_decode((string) $s['gallery_json'], true) : [];
         $s['gallery_list']          = is_array($decodedGallery) ? $decodedGallery : [];
-        $suiteMap[$sc]              = $s;
+
+        $s['linked_reservations_count'] = (int) $s['linked_reservations_count'];
+        $s['is_staff_created']          = suiteWasStaffCreated($s, $creationAuditsBySuiteId[$s['id']] ?? []);
+        $s['can_delete']                = $s['is_staff_created'] && $s['linked_reservations_count'] === 0;
+        unset($s['created_timestamp']);
+        $suiteMap[$sc] = $s;
     }
     unset($s);
 
@@ -572,20 +662,22 @@ function fetchPortalState(
     ");
     $kpiRow = $kpiStmt->fetch() ?: [];
 
-    $occupiedSuitesCount = (int) $pdo->query("
+    $occupancyStmt = $pdo->prepare("
         SELECT COUNT(DISTINCT COALESCE(bi.suite_code, b.suite_code))
         FROM bookings b
         LEFT JOIN booking_items bi ON bi.booking_id = b.id
         WHERE b.status = 'Checked-In'
-           OR (b.status = 'Confirmed' AND b.check_in <= CURDATE() AND b.check_out > CURDATE())
-    ")->fetchColumn();
+           OR (b.status = 'Confirmed' AND b.check_in <= ? AND b.check_out > ?)
+    ");
+    $occupancyStmt->execute([$businessDate, $businessDate]);
+    $occupiedSuitesCount = (int) $occupancyStmt->fetchColumn();
 
     $totalSuites     = max(1, count($suites));
     $occupiedSuites  = min($totalSuites, $occupiedSuitesCount);
     $occupancyRate   = round(($occupiedSuites / $totalSuites) * 100, 1);
 
     // 3. Today's Arrivals & Today's Departures
-    $arrivalsStmt = $pdo->query("
+    $arrivalsStmt = $pdo->prepare("
         SELECT
             b.id,
             b.booking_ref,
@@ -603,14 +695,15 @@ function fetchPortalState(
             b.special_requests
         FROM bookings b
         LEFT JOIN suites s ON s.suite_code = b.suite_code
-        WHERE b.check_in = CURDATE()
+        WHERE b.check_in = ?
           AND b.status IN ('Confirmed', 'Pending', 'Checked-In')
         ORDER BY FIELD(b.status, 'Confirmed', 'Pending', 'Checked-In'), b.id DESC
         LIMIT 12
     ");
+    $arrivalsStmt->execute([$businessDate]);
     $todayArrivals = $arrivalsStmt->fetchAll();
 
-    $departuresStmt = $pdo->query("
+    $departuresStmt = $pdo->prepare("
         SELECT
             b.id,
             b.booking_ref,
@@ -628,11 +721,12 @@ function fetchPortalState(
             b.special_requests
         FROM bookings b
         LEFT JOIN suites s ON s.suite_code = b.suite_code
-        WHERE (b.check_out = CURDATE() AND b.status IN ('Checked-In', 'Confirmed', 'Checked-Out'))
+        WHERE (b.check_out = ? AND b.status IN ('Checked-In', 'Confirmed', 'Checked-Out'))
            OR b.status = 'Checked-In'
-        ORDER BY (b.check_out = CURDATE()) DESC, FIELD(b.status, 'Checked-In', 'Confirmed', 'Checked-Out'), b.check_out ASC
+        ORDER BY (b.check_out = ?) DESC, FIELD(b.status, 'Checked-In', 'Confirmed', 'Checked-Out'), b.check_out ASC
         LIMIT 12
     ");
+    $departuresStmt->execute([$businessDate, $businessDate]);
     $todayDepartures = $departuresStmt->fetchAll();
 
     // 4. Filtered & Sorted Bookings Datagrid
@@ -643,6 +737,15 @@ function fetchPortalState(
     if ($statusFilter !== '' && $statusFilter !== 'All' && in_array($statusFilter, $allowedStatuses, true)) {
         $where[]           = 'b.status = :status';
         $params[':status'] = $statusFilter;
+    }
+
+    if ($suiteFilter !== '') {
+        $where[] = '(b.suite_code = :primary_suite_code OR EXISTS (
+            SELECT 1 FROM booking_items bi_filter
+            WHERE bi_filter.booking_id = b.id AND bi_filter.suite_code = :item_suite_code
+        ))';
+        $params[':primary_suite_code'] = $suiteFilter;
+        $params[':item_suite_code'] = $suiteFilter;
     }
 
     if ($search !== '') {
@@ -800,7 +903,7 @@ function fetchPortalState(
         'authenticated'    => true,
         'csrf_token'       => ensureCsrfToken(),
         'admin'            => $admin,
-        'server_date'      => (new DateTimeImmutable('today'))->format('Y-m-d'),
+        'server_date'      => $businessDate,
         'kpis'             => [
             'gross_revenue'    => (float) ($kpiRow['gross_revenue'] ?? 0),
             'active_bookings'  => (int) ($kpiRow['active_bookings'] ?? 0),
@@ -1339,10 +1442,8 @@ try {
             $pinIconUrl = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png';
         }
 
-        $dupStmt = $pdo->prepare('SELECT id FROM suites WHERE suite_code = :code LIMIT 1');
-        $dupStmt->execute([':code' => $suiteCode]);
-        if ($dupStmt->fetch()) {
-            respondJson(409, ['ok' => false, 'error' => "A suite with code \"{$suiteCode}\" already exists."]);
+        if (isOriginalSuite($suiteCode)) {
+            respondJson(409, ['ok' => false, 'error' => "Suite code \"{$suiteCode}\" is reserved for the original suite."]);
         }
 
         $kicker      = sprintf('%s · €%d/nt', $wing, (int) round($nightlyRate));
@@ -1355,24 +1456,45 @@ try {
              VALUES
                 (:suite_code, :kicker, :name, :description, :nightly_rate, :pin_icon_url, :max_guests, :amenities, :gallery_json, 1, :is_available)'
         );
-        $insSuite->execute([
-            ':suite_code'   => $suiteCode,
-            ':kicker'       => $kicker,
-            ':name'         => $name,
-            ':description'  => $description,
-            ':nightly_rate' => $nightlyRate,
-            ':pin_icon_url' => $pinIconUrl,
-            ':max_guests'   => $maxGuests,
-            ':amenities'    => $amenities,
-            ':gallery_json' => $galleryJson,
-            ':is_available' => $isAvailable,
-        ]);
+        try {
+            $insSuite->execute([
+                ':suite_code'   => $suiteCode,
+                ':kicker'       => $kicker,
+                ':name'         => $name,
+                ':description'  => $description,
+                ':nightly_rate' => $nightlyRate,
+                ':pin_icon_url' => $pinIconUrl,
+                ':max_guests'   => $maxGuests,
+                ':amenities'    => $amenities,
+                ':gallery_json' => $galleryJson,
+                ':is_available' => $isAvailable,
+            ]);
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1062) {
+                throw $e;
+            }
+            $pdo->rollBack();
+            respondJson(409, ['ok' => false, 'error' => "A suite with code \"{$suiteCode}\" already exists."]);
+        }
+        $suiteId = (int) $pdo->lastInsertId();
+
+        // The insert holds the unique suite code lock. Read any committed deletion before publishing a replacement.
+        $retiredStmt = $pdo->prepare("SELECT 1 FROM booking_logs WHERE booking_ref = :code AND action = 'Suite Deleted' LIMIT 1");
+        $retiredStmt->execute([':code' => strtoupper($suiteCode)]);
+        if ($retiredStmt->fetchColumn()) {
+            $pdo->rollBack();
+            respondJson(409, [
+                'ok' => false,
+                'code' => 'suite_code_retired',
+                'error' => "Suite code \"{$suiteCode}\" belongs to a deleted suite. Choose a different code.",
+            ]);
+        }
 
         insertAuditLog(
             $pdo,
             strtoupper($suiteCode),
             'Suite Created',
-            sprintf('Added suite %s (%s) at €%.2f/nt, Max %d guests.', $name, $suiteCode, $nightlyRate, $maxGuests)
+            sprintf('Added suite %s (%s) at €%.2f/nt, Max %d guests. Suite ID %d.', $name, $suiteCode, $nightlyRate, $maxGuests, $suiteId)
         );
         $pdo->commit();
 
@@ -1380,6 +1502,99 @@ try {
         $state['created_suite_code'] = $suiteCode;
         $state['message']            = sprintf('Suite "%s" added (€%.2f/nt · Max %d guests).', $name, $nightlyRate, $maxGuests);
         respondJson(201, $state);
+    }
+
+    if ($action === 'delete_suite') {
+        $requestedId = $body['id'] ?? null;
+        $suiteId = (is_int($requestedId) || is_string($requestedId))
+            ? filter_var($requestedId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]])
+            : false;
+        if ($suiteId === false) {
+            respondJson(422, ['ok' => false, 'error' => 'Valid suite ID is required.']);
+        }
+
+        $codeStmt = $pdo->prepare('SELECT suite_code FROM suites WHERE id = :id');
+        $codeStmt->execute([':id' => $suiteId]);
+        $suiteCode = $codeStmt->fetchColumn();
+        $codeStmt->closeCursor();
+        if ($suiteCode === false) {
+            respondJson(404, ['ok' => false, 'code' => 'suite_not_found', 'error' => 'Suite no longer exists.']);
+        }
+
+        // Lock the same unique suite-code entry as guest and staff reservation writes, then confirm its ID.
+        $pdo->beginTransaction();
+        $lockStmt = $pdo->prepare(
+            'SELECT id, suite_code, name, UNIX_TIMESTAMP(created_at) AS created_timestamp
+             FROM suites WHERE suite_code = :code FOR UPDATE'
+        );
+        $lockStmt->execute([':code' => $suiteCode]);
+        $suite = $lockStmt->fetch();
+        $lockStmt->closeCursor();
+        if (!$suite || (int) $suite['id'] !== $suiteId) {
+            $pdo->rollBack();
+            respondJson(404, ['ok' => false, 'code' => 'suite_not_found', 'error' => 'Suite no longer exists.']);
+        }
+
+        if (isOriginalSuite($suiteCode)) {
+            $pdo->rollBack();
+            respondJson(409, ['ok' => false, 'code' => 'suite_protected', 'error' => 'The original hotel suites are protected from deletion.']);
+        }
+
+        $creationStmt = $pdo->prepare("
+            SELECT booking_ref, action, details, UNIX_TIMESTAMP(created_at) AS created_timestamp
+            FROM booking_logs WHERE booking_ref = :code AND action = 'Suite Created'
+        ");
+        $creationStmt->execute([':code' => strtoupper($suiteCode)]);
+        if (!suiteWasStaffCreated($suite, $creationStmt->fetchAll())) {
+            $pdo->rollBack();
+            respondJson(409, [
+                'ok' => false,
+                'code' => 'suite_protected',
+                'error' => 'Only suites with a verified staff creation record can be deleted.',
+            ]);
+        }
+
+        // The snapshot started after taking the suite lock, so prior reservation writes are visible.
+        $reservationCount = countSuiteReservations($pdo, $suiteCode);
+        if ($reservationCount > 0) {
+            $pdo->rollBack();
+            respondSuiteHasReservations($suite, $reservationCount);
+        }
+
+        $deleteStmt = $pdo->prepare('DELETE FROM suites WHERE id = :id');
+        try {
+            $deleteStmt->execute([':id' => $suiteId]);
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1451) {
+                throw $e;
+            }
+            $pdo->rollBack();
+            $reservationCount = countSuiteReservations($pdo, $suiteCode);
+            if ($reservationCount > 0) {
+                respondSuiteHasReservations($suite, $reservationCount);
+            }
+            respondJson(409, ['ok' => false, 'code' => 'suite_in_use', 'error' => 'A record still references this suite. Refresh the suite and try again.']);
+        }
+
+        insertAuditLog(
+            $pdo,
+            strtoupper($suiteCode),
+            'Suite Deleted',
+            sprintf(
+                'Permanently deleted suite %s (%s), ID %d, by %s (%s).',
+                $suite['name'],
+                $suiteCode,
+                $suiteId,
+                $admin['full_name'],
+                $admin['username']
+            )
+        );
+        $pdo->commit();
+
+        $state = fetchPortalAfterWrite($pdo, $admin, $_GET);
+        $state['deleted_suite_code'] = $suiteCode;
+        $state['message'] = sprintf('Suite "%s" permanently deleted.', $suite['name']);
+        respondJson(200, $state);
     }
 
     // Action: Update Suite Rate & Maintenance Availability

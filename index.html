@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="favicon-user.svg" />
   <link rel="alternate icon" href="favicon-user.svg" />
   <link rel="stylesheet" href="motion.css?v=20261201" />
-  <link rel="stylesheet" href="styles.css?v=20261202-booking" />
-  <script src="script.js?v=20261202-workflow" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261203-booking-dialog" />
+  <script src="script.js?v=20261203-booking-dialog" defer></script>
 </head>
 <body>
   <main class="site-shell">
@@ -202,93 +202,94 @@
     <section class="crud-modal">
       <header class="crud-header">
         <div class="guest-heading">
-          <p>Mostar City Heritage Hotel</p>
-          <h2 id="crud-modal-title" tabindex="-1">Book your stay</h2>
-        </div>
-        <div class="guest-header-actions">
-          <div class="guest-tabs" role="tablist" aria-label="Booking portal">
-            <button class="guest-tab is-active" id="tab-book-btn" type="button" role="tab" aria-selected="true" aria-controls="view-book-room">Book a room</button>
-            <button class="guest-tab" id="tab-manage-btn" type="button" role="tab" aria-selected="false" aria-controls="view-my-bookings" tabindex="-1">My bookings</button>
+          <svg class="guest-arch" width="44" height="44" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 29h30M6 28V13L18 7l12 6v15M6 15h24M11 28v-5a7 7 0 0 1 14 0v5" /></svg>
+          <div>
+            <p>Mostar City Heritage Hotel</p>
+            <h2 id="crud-modal-title" tabindex="-1">Book your stay</h2>
           </div>
-          <button class="crud-close" id="crud-close-btn" type="button" aria-label="Close booking">
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 6 12 12M18 6 6 18"/></svg>
-          </button>
         </div>
+        <div class="guest-tabs" role="tablist" aria-label="Booking portal">
+          <button class="guest-tab is-active" id="tab-book-btn" type="button" role="tab" aria-selected="true" aria-controls="view-book-room">Book a room</button>
+          <button class="guest-tab" id="tab-manage-btn" type="button" role="tab" aria-selected="false" aria-controls="view-my-bookings" tabindex="-1">My bookings</button>
+        </div>
+        <button class="crud-close" id="crud-close-btn" type="button" aria-label="Close booking">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
       </header>
 
       <div class="crud-body">
         <div class="tab-view is-active" id="view-book-room" role="tabpanel" aria-labelledby="tab-book-btn">
-          <div class="book-grid">
-            <div class="book-col-form">
-              <form class="crud-form" id="booking-form" novalidate>
-                <input id="booking-id" name="id" type="hidden" value="" />
-                <input id="check-in" name="check_in" type="hidden" value="" />
-                <input id="check-out" name="check_out" type="hidden" value="" />
+          <form class="crud-form book-grid" id="booking-form" novalidate>
+            <input id="booking-id" name="id" type="hidden" value="" />
+            <input id="check-in" name="check_in" type="hidden" value="" />
+            <input id="check-out" name="check_out" type="hidden" value="" />
 
-                <section class="booking-step" aria-labelledby="form-mode-title">
-                  <div class="booking-tray-box" id="booking-tray-box">
-                    <h3 class="crud-section-title tray-heading" id="form-mode-title" tabindex="-1">Choose your suites</h3>
-                    <div class="suite-selection-grid" id="suite-selection-grid" role="group" aria-label="Suites">
-                      <div class="suite-selection-list" id="selected-suite-list"></div>
-                      <details class="suite-alternatives" id="suite-alternatives">
-                        <summary id="suite-alternatives-label">Add another suite</summary>
-                        <div class="suite-selection-list" id="available-suite-list"></div>
-                      </details>
-                    </div>
-                  </div>
-                </section>
+            <section class="booking-step" aria-labelledby="form-mode-title">
+              <div class="booking-tray-box" id="booking-tray-box">
+                <h3 class="crud-section-title tray-heading" id="form-mode-title" tabindex="-1">Choose your suites</h3>
+                <div class="suite-selection-grid" id="suite-selection-grid" role="group" aria-label="Suites">
+                  <div class="suite-selection-list" id="selected-suite-list"></div>
+                  <details class="suite-alternatives" id="suite-alternatives">
+                    <summary id="suite-alternatives-label">Add another suite</summary>
+                    <div class="suite-selection-list" id="available-suite-list"></div>
+                  </details>
+                </div>
+              </div>
+            </section>
 
-                <section class="booking-step" aria-labelledby="stay-dates-title">
-                  <h3 class="crud-section-title" id="stay-dates-title" tabindex="-1">Stay dates</h3>
-                  <div class="occupancy-calendar" id="occupancy-calendar">
-                    <div class="cal-summary-bar" role="group" aria-label="Date to change">
-                      <button class="cal-date-box" type="button" data-date-phase="checkin" aria-pressed="true" aria-controls="cal-days-grid"><span class="cal-date-label">Check-in</span><strong class="cal-date-val tabular" id="cal-checkin-display">Select date</strong></button>
-                      <button class="cal-date-box" type="button" data-date-phase="checkout" aria-pressed="false" aria-controls="cal-days-grid"><span class="cal-date-label">Check-out</span><strong class="cal-date-val tabular" id="cal-checkout-display">Select date</strong></button>
-                    </div>
-                    <div class="cal-guidance">
-                      <p class="cal-instruction" id="cal-instruction">Choose a check-in date</p>
-                      <div class="cal-focused-suite-hint" role="status"><span>Availability for <strong id="cal-focused-suite-name"></strong></span></div>
-                    </div>
-                    <div class="cal-nav-bar">
-                      <button class="cal-nav-btn" id="cal-prev-month" type="button" aria-label="Previous month">←</button>
-                      <strong class="cal-month-title" id="cal-month-label" aria-live="polite"></strong>
-                      <button class="cal-nav-btn" id="cal-next-month" type="button" aria-label="Next month">→</button>
-                    </div>
-                    <div class="cal-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-                    <div class="cal-days-grid" id="cal-days-grid" role="group" aria-label="Calendar dates. Use arrow keys to move between days." aria-describedby="cal-instruction"></div>
-                    <p class="cal-selection-error" id="calendar-selection-error" role="alert" hidden></p>
-                    <p id="calendar-feedback" role="status" hidden></p>
-                    <div class="cal-legend">
-                      <span class="legend-item"><i class="legend-dot is-available"></i>Available</span>
-                      <span class="legend-item"><i class="legend-dot is-selected"></i>Selected</span>
-                      <span class="legend-item"><i class="legend-dot is-occupied"></i>Booked night</span>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="booking-step" aria-labelledby="guest-details-title">
-                  <h3 class="crud-section-title" id="guest-details-title" tabindex="-1">Guest details</h3>
-                  <div class="crud-row">
-                    <label class="crud-field" for="guest-name"><span>Full name</span><input id="guest-name" name="guest_name" type="text" autocomplete="name" required maxlength="120" /></label>
-                    <label class="crud-field" for="guest-count"><span>Total guests</span><input id="guest-count" name="guests" type="number" min="1" max="25" value="2" required /></label>
-                  </div>
-                  <div class="crud-row">
-                    <label class="crud-field" for="guest-email"><span>Email address</span><input id="guest-email" name="guest_email" type="email" autocomplete="email" required maxlength="160" /></label>
-                    <label class="crud-field" for="guest-phone"><span>Phone <small>(optional)</small></span><input id="guest-phone" name="guest_phone" type="tel" autocomplete="tel" maxlength="40" /></label>
-                  </div>
-                  <label class="crud-field" for="guest-notes"><span>Special requests <small>(optional)</small></span><textarea id="guest-notes" name="special_requests" rows="2" maxlength="255"></textarea></label>
-                </section>
-              </form>
-            </div>
             <aside class="book-col-preview" aria-label="Selected suite details">
-              <div class="suite-preview-container" id="suite-preview-container"></div>
-              <details class="billing-breakdown" id="billing-breakdown">
-                <summary>Price breakdown</summary>
-                <div class="billing-items-list" id="billing-items-list"></div>
-                <div class="billing-line"><span>Breakfast and heritage taxes</span><span class="billing-free">Included</span></div>
+              <details class="suite-preview-disclosure" id="suite-preview-disclosure" open>
+                <summary>Suite details and pricing</summary>
+                <div class="suite-preview-container" id="suite-preview-container"></div>
+                <details class="billing-breakdown" id="billing-breakdown">
+                  <summary>Price breakdown</summary>
+                  <div class="billing-items-list" id="billing-items-list"></div>
+                  <div class="billing-line"><span>Breakfast and heritage taxes</span><span class="billing-free">Included</span></div>
+                </details>
               </details>
             </aside>
-          </div>
+
+            <section class="booking-step" aria-labelledby="stay-dates-title">
+              <h3 class="crud-section-title" id="stay-dates-title" tabindex="-1">Stay dates</h3>
+              <div class="occupancy-calendar" id="occupancy-calendar">
+                <div class="cal-summary-bar" role="group" aria-label="Date to change">
+                  <button class="cal-date-box" type="button" data-date-phase="checkin" aria-pressed="true" aria-controls="cal-days-grid"><span class="cal-date-label">Check-in</span><strong class="cal-date-val tabular" id="cal-checkin-display">Select date</strong></button>
+                  <button class="cal-date-box" type="button" data-date-phase="checkout" aria-pressed="false" aria-controls="cal-days-grid"><span class="cal-date-label">Check-out</span><strong class="cal-date-val tabular" id="cal-checkout-display">Select date</strong></button>
+                </div>
+                <div class="cal-guidance">
+                  <p class="cal-instruction" id="cal-instruction">Choose a check-in date</p>
+                  <div class="cal-focused-suite-hint" role="status"><span>Availability for <strong id="cal-focused-suite-name"></strong></span></div>
+                </div>
+                <div class="cal-nav-bar">
+                  <button class="cal-nav-btn" id="cal-prev-month" type="button" aria-label="Previous month">←</button>
+                  <strong class="cal-month-title" id="cal-month-label" aria-live="polite"></strong>
+                  <button class="cal-nav-btn" id="cal-next-month" type="button" aria-label="Next month">→</button>
+                </div>
+                <div class="cal-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+                <div class="cal-days-grid" id="cal-days-grid" role="group" aria-label="Calendar dates. Use arrow keys to move between days." aria-describedby="cal-instruction"></div>
+                <p class="cal-selection-error" id="calendar-selection-error" role="alert" hidden></p>
+                <p id="calendar-feedback" role="status" hidden></p>
+                <div class="cal-legend">
+                  <span class="legend-item"><i class="legend-dot is-available"></i>Available</span>
+                  <span class="legend-item"><i class="legend-dot is-selected"></i>Selected</span>
+                  <span class="legend-item"><i class="legend-dot is-occupied"></i>Booked night</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="booking-step" aria-labelledby="guest-details-title">
+              <h3 class="crud-section-title" id="guest-details-title" tabindex="-1">Guest details</h3>
+              <div class="crud-row">
+                <label class="crud-field" for="guest-name"><span>Full name</span><input id="guest-name" name="guest_name" type="text" autocomplete="name" required maxlength="120" /></label>
+                <label class="crud-field" for="guest-count"><span>Total guests</span><input id="guest-count" name="guests" type="number" min="1" max="25" value="2" required /></label>
+              </div>
+              <div class="crud-row">
+                <label class="crud-field" for="guest-email"><span>Email address</span><input id="guest-email" name="guest_email" type="email" autocomplete="email" required maxlength="160" /></label>
+                <label class="crud-field" for="guest-phone"><span>Phone <small>(optional)</small></span><input id="guest-phone" name="guest_phone" type="tel" autocomplete="tel" maxlength="40" /></label>
+              </div>
+              <label class="crud-field" for="guest-notes"><span>Special requests <small>(optional)</small></span><textarea id="guest-notes" name="special_requests" rows="2" maxlength="255"></textarea></label>
+            </section>
+          </form>
         </div>
         <div class="tab-view" id="view-my-bookings" role="tabpanel" aria-labelledby="tab-manage-btn" hidden>
           <div class="bookings-full-view">
