@@ -162,29 +162,6 @@ body {
   min-height: 100dvh;
 }
 
-@media (width > 1023px) {
-  .admin-layout.is-sidebar-collapsed .admin-sidebar {
-    width: var(--sidebar-collapsed-width);
-  }
-
-  .admin-layout.is-sidebar-collapsed .admin-main {
-    margin-left: var(--sidebar-collapsed-width);
-  }
-
-  .admin-layout.is-sidebar-collapsed :is(.brand-sub, .brand-name, .nav-label, .nav-count, .aux-link span, .admin-meta, .btn-logout span) {
-    display: none;
-  }
-
-  .admin-layout.is-sidebar-collapsed :is(.nav-link, .aux-link, .btn-logout) {
-    justify-content: center;
-    padding-inline: 0;
-  }
-
-  .admin-layout.is-sidebar-collapsed .admin-profile {
-    justify-content: center;
-  }
-}
-
 /* ==========================================
    2. SIDEBAR NAVIGATION
    ========================================== */
@@ -399,13 +376,6 @@ body {
   gap: var(--space-4);
 }
 
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
 .topbar-titles {
   min-width: 0;
 }
@@ -606,9 +576,7 @@ textarea:disabled {
 .admin-content {
   flex: 1;
   padding: var(--space-6);
-  max-width: 1480px;
   width: 100%;
-  margin: 0 auto;
 }
 
 .admin-view {
@@ -1733,7 +1701,7 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .sidebar-brand {
-  min-height: 104px;
+  min-height: 80px;
   justify-content: flex-start;
   gap: 11px;
   padding: 18px 16px;
@@ -1746,6 +1714,19 @@ html:has(> .admin-portal),
   border-color: rgb(227 190 141 / 52%);
   color: var(--accent);
   flex: none;
+}
+
+.admin-portal .sidebar-toggle {
+  position: relative;
+}
+
+.admin-portal .sidebar-toggle-direction {
+  position: absolute;
+  inset: auto 3px 3px auto;
+}
+
+.admin-portal .sidebar-toggle[aria-expanded="true"] .sidebar-toggle-direction {
+  transform: rotate(180deg);
 }
 
 .admin-portal .mobile-sidebar-trigger {
@@ -1775,8 +1756,8 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .sidebar-nav {
-  padding: 20px 12px;
-  gap: 5px;
+  padding: 12px;
+  gap: 4px;
 }
 
 .admin-portal .nav-link {
@@ -1786,7 +1767,8 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .nav-link svg {
-  color: inherit;
+  width: 18px;
+  height: 18px;
 }
 
 .admin-portal .nav-link.is-active svg {
@@ -1798,6 +1780,7 @@ html:has(> .admin-portal),
   padding: 2px 5px;
   text-align: center;
   color: var(--muted);
+  border-radius: 6px;
 }
 
 .admin-portal .sidebar-footer {
@@ -1815,32 +1798,97 @@ html:has(> .admin-portal),
 }
 
 @media (width > 1023px) {
-  .admin-portal .is-sidebar-collapsed :is(.sidebar-brand, .btn-logout) {
+  .admin-portal .admin-layout {
+    --rail-inset: 12px;
+    --rail-width: 248px;
+  }
+
+  .admin-portal .admin-layout.is-sidebar-collapsed {
+    --rail-width: var(--sidebar-collapsed-width);
+  }
+
+  .admin-portal .admin-sidebar {
+    inset: var(--rail-inset) auto var(--rail-inset) var(--rail-inset);
+    width: var(--rail-width);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    view-transition-name: staff-sidebar;
+  }
+
+  .admin-portal .admin-main {
+    margin-inline-start: calc(var(--rail-width) + var(--rail-inset));
+    view-transition-name: staff-workspace;
+  }
+
+  .admin-portal .admin-sidebar :is(.sidebar-brand, .sidebar-nav, .sidebar-aux, .sidebar-footer) {
+    padding-inline: 12px;
+  }
+
+  .admin-portal .admin-sidebar :is(.nav-link, .aux-link, .btn-logout) {
+    padding-inline: 11px;
+    overflow: hidden;
+  }
+
+  .admin-portal .is-sidebar-collapsed .admin-sidebar :is(.nav-link, .aux-link, .btn-logout) {
     justify-content: center;
     padding-inline: 0;
   }
 
-  .admin-portal .is-sidebar-collapsed :is(.brand-identity, .status-dot) {
+  .admin-portal .admin-sidebar :is(.nav-link, .aux-link, .btn-logout) svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  .admin-portal .admin-sidebar .admin-profile {
+    padding-inline: 3px;
+  }
+
+  .admin-portal .admin-sidebar :is(.aux-link span, .btn-logout span, .brand-name) {
+    white-space: nowrap;
+  }
+
+  .admin-portal .admin-sidebar .brand-identity {
+    flex: none;
+  }
+
+  .admin-portal .is-sidebar-collapsed .admin-sidebar
+    :is(.brand-identity, .nav-label, .nav-count, .aux-link span, .admin-meta, .btn-logout span) {
     display: none;
+  }
+}
+
+@media (width > 1023px) and (prefers-reduced-motion: no-preference) {
+  html:has(.admin-portal)::view-transition {
+    pointer-events: none;
+  }
+
+  html:has(.admin-portal)::view-transition-old(root),
+  html:has(.admin-portal)::view-transition-new(root) {
+    animation: none;
+  }
+
+  ::view-transition-group(staff-sidebar),
+  ::view-transition-group(staff-workspace) {
+    animation-duration: 150ms;
+    animation-timing-function: var(--motion-ease);
   }
 }
 
 /* The rail and work surface share the same block rhythm. */
 .admin-portal .admin-topbar {
   padding: 10px var(--portal-inset);
-  background: var(--surface);
-  gap: 12px;
-}
-
-.admin-portal .topbar-left {
+  background: var(--canvas);
   gap: 12px;
 }
 
 .admin-portal .topbar-heading {
-  font: 500 clamp(1.25rem, 1.65vw, 1.65rem)/1.13 var(--font-display);
+  font: 500 1.75rem/1.1 var(--font-display);
   letter-spacing: -0.025em;
   white-space: normal;
   overflow: visible;
+  text-wrap: balance;
 }
 
 .admin-portal .topbar-sub {
@@ -1936,41 +1984,42 @@ html:has(> .admin-portal),
   position: relative;
   isolation: isolate;
   display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
   align-items: center;
-  min-height: clamp(208px, 19vw, 238px);
+  min-height: clamp(208px, 17vw, 232px);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--portal-green-deep);
   color: #fff6e6;
 }
 
-.admin-portal .desk-hero::after {
-  z-index: -1;
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--portal-green-deep) 26%, #142c28ed 40%, #142c2866 58%, #142c281c);
-  content: "";
+.admin-portal .desk-hero-media {
+  position: relative;
+  align-self: stretch;
+  margin: 10px 10px 10px 0;
+  overflow: hidden;
+  border-radius: 36% 7px 7px 36% / 100% 7px 7px 100%;
+  background: #2b4c43;
 }
 
 .admin-portal .desk-hero-photo {
   position: absolute;
-  z-index: -2;
-  inset: 0 0 0 auto;
+  inset: 0;
   display: block;
-  width: 64%;
+  width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 51%;
+  object-position: 54% 49%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .admin-portal #view-dashboard.is-active .desk-hero-photo {
     transform-origin: right center;
-    animation: desk-photo-settle 580ms var(--motion-ease);
+    animation: desk-photo-settle 240ms var(--motion-ease);
   }
 
   @keyframes desk-photo-settle {
-    from { transform: scale(1.065); }
+    from { transform: scale(1.035); }
     to { transform: none; }
   }
 }
@@ -1979,13 +2028,12 @@ html:has(> .admin-portal),
   display: grid;
   justify-items: start;
   gap: 8px;
-  max-width: 36rem;
   padding: 24px clamp(20px, 3.25vw, 45px);
 }
 
 .admin-portal .desk-hero-title {
   margin: 0;
-  font: 500 clamp(2.4rem, 4.15vw, 3.85rem)/1.01 var(--font-display);
+  font: 500 clamp(2rem, 3.35vw, 3.55rem)/1.08 var(--font-display);
   letter-spacing: -0.037em;
   text-wrap: balance;
 }
@@ -2010,9 +2058,9 @@ html:has(> .admin-portal),
   align-items: center;
   gap: 9px;
   padding-inline: 13px;
-  border: 1px solid #a8b09f;
+  border: 1px solid #9aac9d;
   border-radius: var(--radius-control);
-  background: rgb(20 44 40 / 75%);
+  background: #243e35;
   color: #fff6e6;
   font-size: 0.875rem;
   font-weight: 600;
@@ -2035,7 +2083,7 @@ html:has(> .admin-portal),
   padding-block: 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-raised);
 }
 
 .admin-portal .kpi-card {
@@ -2058,7 +2106,7 @@ html:has(> .admin-portal),
 
 .admin-portal .kpi-value {
   color: var(--portal-green);
-  font-size: clamp(1.35rem, 2.3vw, 2.1rem);
+  font-size: clamp(1.35rem, 2vw, 1.9rem);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2078,8 +2126,12 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .ops-split-grid {
-  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--portal-gap);
+}
+
+.admin-portal .ops-panel .panel-header {
+  background: var(--surface-raised);
 }
 
 .admin-portal :is(.panel-header, .reservations-toolbar) {
@@ -2114,6 +2166,22 @@ html:has(> .admin-portal),
 .admin-portal .ops-empty {
   padding: 26px 18px;
   text-align: start;
+}
+
+.admin-portal .ledger-mobile-sort:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.admin-portal .ledger-mobile-sort label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 /* Ledger views use their own scrollport, with a readable header at each position. */
@@ -2157,7 +2225,7 @@ html:has(> .admin-portal),
   inset-block-start: 0;
   z-index: 1;
   padding: 10px 14px;
-  background: #eee8da;
+  background: var(--surface-raised);
   color: var(--portal-green-deep);
 }
 
@@ -2180,6 +2248,10 @@ html:has(> .admin-portal),
 
 .admin-portal .admin-table tbody tr:focus-within {
   background: var(--surface-hover);
+}
+
+.admin-portal .admin-table tbody tr:nth-child(even):not(:hover, :focus-within) {
+  background: #faf6ed;
 }
 
 .admin-portal .sort-btn:focus-visible {
@@ -2233,7 +2305,93 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .suite-card {
+  position: relative;
   justify-content: flex-start;
+}
+
+.admin-portal .suite-card:has(.suite-actions[open]) {
+  z-index: 1;
+}
+
+.admin-portal .suite-actions {
+  position: absolute;
+  z-index: 1;
+  inset: 12px 12px auto auto;
+}
+
+.admin-portal .suite-actions summary {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.admin-portal .suite-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-portal .suite-actions[open] summary,
+.admin-portal .suite-actions summary:hover {
+  background: var(--surface-hover);
+}
+
+.admin-portal .suite-actions-menu {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  display: grid;
+  width: max-content;
+  max-width: min(15rem, calc(100vw - 72px));
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.admin-portal .suite-actions-menu button {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.875rem/1.3 var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-portal .suite-actions-menu button:hover {
+  background: var(--surface-hover);
+}
+
+.admin-portal .suite-actions-menu .suite-action-delete {
+  color: var(--danger-fg);
+}
+
+.admin-portal .suite-action-note {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.admin-portal .reservation-suite-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--emerald);
+  color: var(--ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .admin-portal .suite-card.is-maintenance {
@@ -2244,7 +2402,7 @@ html:has(> .admin-portal),
   display: grid;
   position: relative;
   place-items: center;
-  aspect-ratio: 2;
+  aspect-ratio: 1.85;
   overflow: hidden;
   border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
   background: #d9d3c2;
@@ -2296,7 +2454,7 @@ html:has(> .admin-portal),
 
 .admin-portal .suite-card-top {
   gap: 10px;
-  padding: 17px 18px;
+  padding: 18px 18px 16px;
 }
 
 .admin-portal .suite-code-sub {
@@ -2308,6 +2466,10 @@ html:has(> .admin-portal),
   gap: 10px;
   margin-top: auto;
   padding: 13px 18px;
+}
+
+.admin-portal .suite-card-controls .avail-status-text {
+  font-weight: 600;
 }
 
 .admin-portal .suite-stats-row {
@@ -2411,6 +2573,30 @@ html:has(> .admin-portal),
   background: var(--surface-raised);
 }
 
+.admin-portal .suite-delete-dialog {
+  max-width: 480px;
+}
+
+.admin-portal .suite-delete-dialog .overlay-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-portal .suite-delete-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-portal #confirm-delete-suite-btn {
+  border-color: var(--danger-fg);
+  background: var(--danger-fg);
+  color: var(--surface);
+}
+
+.admin-portal #confirm-delete-suite-btn:hover:not(:disabled) {
+  background: #69251f;
+}
+
 @media (min-width: 1024px) {
   .admin-portal .table-scroll-wrap {
     max-height: clamp(20rem, 62dvh, 44rem);
@@ -2420,6 +2606,7 @@ html:has(> .admin-portal),
 @media (max-width: 1023px) {
   .admin-portal .admin-sidebar {
     width: min(278px, calc(100vw - 24px));
+    border-radius: 0 16px 16px 0;
   }
 
   .admin-portal .mobile-sidebar-trigger {
@@ -2433,6 +2620,13 @@ html:has(> .admin-portal),
     color: #fff6e6;
   }
 
+  .admin-portal .admin-step-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (680px < width <= 1023px) {
   .admin-portal .admin-table {
     min-width: 40rem;
   }
@@ -2446,10 +2640,6 @@ html:has(> .admin-portal),
     min-width: 10.5rem;
   }
 
-  .admin-portal .admin-step-btn {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 @media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
@@ -2494,14 +2684,13 @@ html:has(> .admin-portal),
 
   .admin-portal .admin-topbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     padding-block: 8px;
     gap: 2px 8px;
   }
 
-  .admin-portal .topbar-left {
+  .admin-portal .topbar-titles {
     grid-area: 1 / 1;
-    gap: 7px;
   }
 
   .admin-portal .topbar-right {
@@ -2512,7 +2701,6 @@ html:has(> .admin-portal),
     display: block;
     grid-area: 2 / 1 / auto / -1;
     justify-self: start;
-    margin-inline-start: 51px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -2520,36 +2708,61 @@ html:has(> .admin-portal),
   }
 
   .admin-portal .topbar-heading {
-    font-size: clamp(1.04rem, 4.6vw, 1.28rem);
+    font-size: 1.375rem;
+  }
+
+  .admin-portal .mobile-sidebar-trigger {
+    grid-area: 1 / 2;
   }
 
   .admin-portal #refresh-portal-btn {
-    grid-area: 1 / 2;
+    grid-area: 1 / 3;
     min-width: 44px;
     padding-inline: 9px;
   }
 
   .admin-portal #topbar-walkin-btn {
-    grid-area: 1 / 3;
+    grid-area: 1 / 4;
     min-width: 44px;
     padding-inline: 10px;
   }
 
-  .admin-portal .desk-hero {
-    min-height: 208px;
+  .admin-portal :is(#refresh-portal-btn, #topbar-walkin-btn) span {
+    display: none;
   }
 
-  .admin-portal .desk-hero::after {
-    background: linear-gradient(90deg, #142c28 10%, #142c28e8 42%, #142c2890 77%, #142c2880);
+  .admin-portal .desk-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 184px;
+  }
+
+  .admin-portal .desk-hero-media {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    width: 72%;
+    margin: 0;
+    border-radius: 40% 0 0 40% / 100% 0 0 100%;
+  }
+
+  .admin-portal .desk-hero-media::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #142c28 2%, rgb(20 44 40 / 67%) 61%, rgb(20 44 40 / 30%));
+    content: "";
   }
 
   .admin-portal .desk-hero-photo {
-    width: 80%;
     object-position: 62% center;
   }
 
   .admin-portal .desk-hero-copy {
-    padding-inline: 17px;
+    width: 100%;
+    padding-inline: 18px;
+  }
+
+  .admin-portal .desk-hero-title {
+    font-size: clamp(1.85rem, 8.5vw, 2.55rem);
   }
 
   .admin-portal .kpi-grid {
@@ -2586,6 +2799,124 @@ html:has(> .admin-portal),
   }
 
   .admin-portal .drawer-footer-right {
+    flex-wrap: wrap;
+  }
+}
+
+/* Keep the same records and actions when the ledgers stack on phones. */
+@media (max-width: 680px) {
+  .admin-portal #view-reservations .reservations-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .admin-portal #export-csv-btn {
+    width: 44px;
+    padding-inline: 0;
+  }
+
+  .admin-portal #export-csv-btn span {
+    display: none;
+  }
+
+  .admin-portal .status-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-padding-inline: 12px;
+  }
+
+  .admin-portal .filter-tab {
+    flex: none;
+  }
+
+  .admin-portal .table-scroll-wrap {
+    overflow: visible;
+  }
+
+  .admin-portal :is(.admin-table, #reservations-table),
+  .admin-portal .admin-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .admin-portal .admin-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-portal .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 16px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .admin-portal .admin-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-portal .admin-table tbody tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .admin-portal .admin-table tbody tr > td:is(:first-child, :last-child) {
+    padding-inline: 0;
+  }
+
+  .admin-portal :is(#reservations-table td:nth-child(5), #guests-table td:nth-child(4)) {
+    text-align: start;
+  }
+
+  .admin-portal .admin-table :is(td[colspan], .col-actions) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-portal .admin-table td[data-label]::before {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    content: attr(data-label);
+  }
+
+  .admin-portal .admin-table td.col-actions[data-label]::before,
+  .admin-portal #reservations-table td:nth-child(-n + 2)::before,
+  .admin-portal #guests-table td:first-child::before,
+  .admin-portal #logs-table td:nth-child(3)::before {
+    content: none;
+  }
+
+  .admin-portal #reservations-table td:nth-child(-n + 4),
+  .admin-portal #guests-table td:nth-child(-n + 2),
+  .admin-portal #logs-table td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-portal #reservations-table td:nth-child(2) .cell-primary,
+  .admin-portal #guests-table td:first-child .cell-primary,
+  .admin-portal #logs-table td:nth-child(3) .cell-primary {
+    font-size: 1rem;
+  }
+
+  .admin-portal .admin-table .col-actions {
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+  }
+
+  .admin-portal .admin-table .row-actions {
+    justify-content: flex-start;
     flex-wrap: wrap;
   }
 }
@@ -2646,14 +2977,18 @@ html:has(> .admin-portal),
 
 .login-wrapper {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  width: min(100%, 1720px);
   min-height: 100dvh;
+  margin-inline: auto;
+  padding: clamp(16px, 2vw, 30px);
 }
 
 .login-scene {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  border-radius: 16px;
   background: var(--accent-active);
   color: #fff6e6;
 }
@@ -2688,6 +3023,11 @@ html:has(> .admin-portal),
 }
 
 .login-brand svg {
+  width: 44px;
+  height: 44px;
+  padding: 7px;
+  border: 1px solid rgb(227 190 141 / 60%);
+  border-radius: var(--radius-control);
   flex: none;
   color: #e3be8d;
 }
@@ -2696,7 +3036,7 @@ html:has(> .admin-portal),
   display: grid;
   min-width: 0;
   place-items: center;
-  padding: 40px clamp(24px, 5vw, 80px);
+  padding: 32px clamp(24px, 4.8vw, 72px);
 }
 
 .login-content {
@@ -2936,10 +3276,11 @@ html:has(> .admin-portal),
   .login-wrapper {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+    padding: 12px;
   }
 
   .login-scene {
-    min-height: clamp(104px, 22dvh, 180px);
+    min-height: clamp(102px, 19dvh, 152px);
   }
 
   .login-scene::after {
@@ -2951,13 +3292,13 @@ html:has(> .admin-portal),
   }
 
   .login-brand {
-    padding: 20px 24px;
+    padding: 12px 16px;
     font-size: 1.375rem;
   }
 
   .login-panel {
     place-items: start center;
-    padding: 28px 24px;
+    padding: 24px 12px;
   }
 
   .login-header {

@@ -8,22 +8,23 @@
   <link rel="icon" type="image/svg+xml" href="favicon-admin.svg" />
   <link rel="alternate icon" href="favicon-admin.svg" />
   <link rel="stylesheet" href="motion.css?v=20261201" />
-  <link rel="stylesheet" href="admin.css?v=20261202-nav" />
-  <script src="admin.js?v=20261202-nav" defer></script>
+  <link rel="stylesheet" href="admin.css?v=20261203-workspace-alignment" />
+  <script src="admin.js?v=20261203-sidebar-toggle" defer></script>
 </head>
 <body class="admin-portal">
-  <div class="admin-layout" id="admin-layout">
+  <div class="admin-layout is-sidebar-collapsed" id="admin-layout">
     <a class="skip-link" href="#admin-content" data-desk-jump>Skip to content</a>
     <!-- Mobile Drawer Backdrop (< 1024px) -->
     <div class="sidebar-backdrop" id="sidebar-backdrop" hidden aria-hidden="true"></div>
 
-    <!-- 260px Fixed / Collapsible Sidebar -->
+    <!-- Staff navigation -->
     <aside class="admin-sidebar" id="admin-sidebar" aria-label="Operations navigation">
       <div class="sidebar-brand">
-        <button class="icon-btn brand-mark" id="sidebar-toggle-btn" type="button" aria-label="Collapse navigation" aria-controls="admin-sidebar" aria-expanded="true">
+        <button class="icon-btn brand-mark sidebar-toggle" id="sidebar-toggle-btn" type="button" aria-label="Open sidebar" title="Open sidebar" aria-controls="admin-sidebar" aria-expanded="false">
           <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path id="staff-arch-mark" d="M3 29h30M6 28V13L18 7l12 6v15M6 15h24M11 28v-5a7 7 0 0 1 14 0v5" />
           </svg>
+          <svg class="sidebar-toggle-direction" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="staff-rail-chevron" d="m4 2 4 4-4 4" /></svg>
         </button>
         <div class="brand-identity">
           <div class="brand-title-row">
@@ -35,7 +36,7 @@
       </div>
 
       <nav class="sidebar-nav" aria-label="Portal views">
-        <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-label="Dashboard" aria-current="page">
+        <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-label="Dashboard" title="Dashboard" aria-current="page">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <rect x="3" y="3" width="7" height="9" rx="1.5" />
             <rect x="14" y="3" width="7" height="5" rx="1.5" />
@@ -45,7 +46,7 @@
           <span class="nav-label">Dashboard</span>
         </a>
 
-        <a class="nav-link" href="#reservations" data-view="reservations" aria-label="Reservations">
+        <a class="nav-link" href="#reservations" data-view="reservations" aria-label="Reservations" title="Reservations">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <rect x="3" y="4" width="18" height="17" rx="2" />
             <path d="M16 2v4M8 2v4M3 10h18" stroke-linecap="round" />
@@ -54,7 +55,7 @@
           <span class="nav-count tabular" id="nav-reservations-count">0</span>
         </a>
 
-        <a class="nav-link" href="#suites" data-view="suites" aria-label="Suites &amp; Rates">
+        <a class="nav-link" href="#suites" data-view="suites" aria-label="Suites &amp; Rates" title="Suites &amp; Rates">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M3 21h18M5 21V9a7 7 0 0 1 14 0v12" stroke-linecap="round" stroke-linejoin="round" />
             <path d="M9 21v-6a3 3 0 0 1 6 0v6" stroke-linecap="round" stroke-linejoin="round" />
@@ -63,7 +64,7 @@
           <span class="nav-count tabular" id="nav-suites-count">5</span>
         </a>
 
-        <a class="nav-link" href="#guests" data-view="guests" aria-label="Guests">
+        <a class="nav-link" href="#guests" data-view="guests" aria-label="Guests" title="Guests">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="9" cy="7" r="4" />
             <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" stroke-linecap="round" />
@@ -73,7 +74,7 @@
           <span class="nav-count tabular" id="nav-guests-count">0</span>
         </a>
 
-        <a class="nav-link" href="#logs" data-view="logs" aria-label="Audit Logs">
+        <a class="nav-link" href="#logs" data-view="logs" aria-label="Audit Logs" title="Audit Logs">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="12" cy="12" r="9" />
@@ -83,7 +84,7 @@
       </nav>
 
       <div class="sidebar-aux">
-        <a class="aux-link" href="index.html" aria-label="Guest homepage">
+        <a class="aux-link" href="index.html" aria-label="Guest homepage" title="Guest homepage">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -112,27 +113,26 @@
     <div class="admin-main">
       <!-- Top Operational Bar (< 80px height) -->
       <header class="admin-topbar">
-        <div class="topbar-left">
-          <button class="icon-btn brand-mark mobile-sidebar-trigger" id="mobile-sidebar-btn" type="button" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false">
-            <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <use href="#staff-arch-mark" />
-            </svg>
-          </button>
-          <div class="topbar-titles">
-            <h1 class="topbar-heading" id="view-heading" tabindex="-1">Dashboard</h1>
-            <p class="topbar-sub" id="view-subheading">Front desk overview</p>
-          </div>
+        <div class="topbar-titles">
+          <h1 class="topbar-heading" id="view-heading" tabindex="-1">Dashboard</h1>
+          <p class="topbar-sub" id="view-subheading">Front desk overview</p>
         </div>
 
         <div class="topbar-right">
           <time class="server-date-tag tabular" id="server-date-display"></time>
-          <button class="btn-secondary" id="refresh-portal-btn" type="button" aria-label="Refresh portal data">
+          <button class="icon-btn brand-mark sidebar-toggle mobile-sidebar-trigger" id="mobile-sidebar-btn" type="button" aria-label="Open sidebar" title="Open sidebar" aria-controls="admin-sidebar" aria-expanded="false">
+            <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <use href="#staff-arch-mark" />
+            </svg>
+            <svg class="sidebar-toggle-direction" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#staff-rail-chevron" /></svg>
+          </button>
+          <button class="btn-secondary" id="refresh-portal-btn" type="button" aria-label="Refresh portal data" title="Refresh portal data">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span class="hide-xs">Refresh</span>
           </button>
-          <button class="btn-primary" id="topbar-walkin-btn" type="button" aria-label="New Walk-In">
+          <button class="btn-primary" id="topbar-walkin-btn" type="button" aria-label="New Walk-In" title="New Walk-In">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path d="M12 5v14M5 12h14" stroke-linecap="round" />
             </svg>
@@ -160,8 +160,39 @@
                 <a href="#departures-heading" data-desk-jump>Departures <span aria-hidden="true">↓</span></a>
               </div>
             </div>
-            <img class="desk-hero-photo" src="assets/suites/stari_most_suite.jpg" width="840" height="480" alt="" decoding="async" />
+            <div class="desk-hero-media" aria-hidden="true">
+              <img class="desk-hero-photo" src="assets/suites/stari_most_suite.jpg" width="1376" height="768" alt="" decoding="async" />
+            </div>
           </div>
+          <!-- Today's Arrivals & Today's Departures Split Grid -->
+          <div class="ops-split-grid">
+            <section class="ops-panel" aria-labelledby="arrivals-heading">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title" id="arrivals-heading" tabindex="-1">Today’s arrivals</h2>
+                  <p class="panel-desc">Guests due to check in today</p>
+                </div>
+                <span class="count-tag tabular" id="arrivals-count-badge">0</span>
+              </div>
+              <div class="ops-list" id="today-arrivals-list" aria-live="polite">
+                <!-- Populated by admin.js -->
+              </div>
+            </section>
+
+            <section class="ops-panel" aria-labelledby="departures-heading">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title" id="departures-heading" tabindex="-1">Departures &amp; in-house</h2>
+                  <p class="panel-desc">Checked-in guests and stays ending today</p>
+                </div>
+                <span class="count-tag tabular" id="departures-count-badge">0</span>
+              </div>
+              <div class="ops-list" id="today-departures-list" aria-live="polite">
+                <!-- Populated by admin.js -->
+              </div>
+            </section>
+          </div>
+
           <!-- 4-Card KPI Strip -->
           <div class="kpi-grid" aria-label="Key performance indicators">
             <article class="kpi-card">
@@ -191,35 +222,6 @@
               <p class="kpi-meta" id="kpi-pending-sub">Awaiting front-desk confirmation</p>
             </article>
           </div>
-
-          <!-- Today's Arrivals & Today's Departures Split Grid -->
-          <div class="ops-split-grid">
-            <section class="ops-panel" aria-labelledby="arrivals-heading">
-              <div class="panel-header">
-                <div>
-                  <h2 class="panel-title" id="arrivals-heading" tabindex="-1">Today’s arrivals</h2>
-                  <p class="panel-desc">Guests due to check in today</p>
-                </div>
-                <span class="count-tag tabular" id="arrivals-count-badge">0</span>
-              </div>
-              <div class="ops-list" id="today-arrivals-list" aria-live="polite">
-                <!-- Populated by admin.js -->
-              </div>
-            </section>
-
-            <section class="ops-panel" aria-labelledby="departures-heading">
-              <div class="panel-header">
-                <div>
-                  <h2 class="panel-title" id="departures-heading" tabindex="-1">Departures &amp; in-house</h2>
-                  <p class="panel-desc">Checked-in guests and stays ending today</p>
-                </div>
-                <span class="count-tag tabular" id="departures-count-badge">0</span>
-              </div>
-              <div class="ops-list" id="today-departures-list" aria-live="polite">
-                <!-- Populated by admin.js -->
-              </div>
-            </section>
-          </div>
         </section>
 
         <!-- ==========================================
@@ -238,19 +240,24 @@
                   class="form-input search-input"
                   id="res-search-input"
                   type="search"
-                  placeholder="Guest, reference, email, or suite"
+                  placeholder="Search reservations"
                   autocomplete="off"
                 />
               </div>
 
               <div class="toolbar-actions">
-                <button class="btn-secondary" id="export-csv-btn" type="button">
+                <button class="btn-secondary" id="export-csv-btn" type="button" aria-label="Export CSV" title="Export CSV">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                     <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                   <span>Export CSV</span>
                 </button>
               </div>
+            </div>
+
+            <div class="reservation-suite-filter" id="reservation-suite-filter" hidden>
+              <span id="reservation-suite-filter-label"></span>
+              <button type="button" class="btn-secondary" id="clear-reservation-suite-filter-btn">Clear suite filter</button>
             </div>
 
             <!-- Status Filters -->
@@ -281,51 +288,70 @@
               </button>
             </div>
 
+            <div class="ledger-mobile-sort" role="group" aria-label="Sort reservations" hidden>
+              <label for="res-mobile-sort">Sort by</label>
+              <select class="form-input" id="res-mobile-sort">
+                <option value="booking_ref">Reference</option>
+                <option value="guest_name">Guest</option>
+                <option value="suite_name">Suite</option>
+                <option value="check_in" selected>Check-in</option>
+                <option value="total_price">Folio</option>
+                <option value="status">Status</option>
+              </select>
+              <button class="btn-secondary" id="res-mobile-sort-direction" type="button">Ascending</button>
+            </div>
+
             <!-- Sortable Reservations Datagrid -->
             <div class="table-scroll-wrap" role="region" aria-label="Reservations table" tabindex="0">
-              <table class="admin-table" id="reservations-table">
-                <thead>
-                  <tr>
-                    <th scope="col">
+              <table role="table" class="admin-table" id="reservations-table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">
+                      <span data-mobile-sort-heading hidden>Reference</span>
                       <button class="sort-btn" type="button" data-sort="booking_ref">
                         <span>Reference</span>
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col">
+                    <th role="columnheader" scope="col">
+                      <span data-mobile-sort-heading hidden>Guest</span>
                       <button class="sort-btn" type="button" data-sort="guest_name">
                         <span>Guest</span>
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col">
+                    <th role="columnheader" scope="col">
+                      <span data-mobile-sort-heading hidden>Heritage Suite</span>
                       <button class="sort-btn" type="button" data-sort="suite_name">
                         <span>Heritage Suite</span>
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col" aria-sort="ascending">
+                    <th role="columnheader" scope="col" aria-sort="ascending">
+                      <span data-mobile-sort-heading hidden>Check-In / Out</span>
                       <button class="sort-btn is-sorted" type="button" data-sort="check_in">
                         <span>Check-In / Out</span>
                         <span class="sort-indicator" aria-hidden="true">↑</span>
                       </button>
                     </th>
-                    <th scope="col">
+                    <th role="columnheader" scope="col">
+                      <span data-mobile-sort-heading hidden>Folio (€)</span>
                       <button class="sort-btn" type="button" data-sort="total_price">
                         <span>Folio (€)</span>
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col">
+                    <th role="columnheader" scope="col">
+                      <span data-mobile-sort-heading hidden>Status</span>
                       <button class="sort-btn" type="button" data-sort="status">
                         <span>Status</span>
                         <span class="sort-indicator" aria-hidden="true">↕</span>
                       </button>
                     </th>
-                    <th scope="col" class="col-actions">Actions</th>
+                    <th role="columnheader" scope="col" class="col-actions">Actions</th>
                   </tr>
                 </thead>
-                <tbody id="reservations-tbody">
+                <tbody role="rowgroup" id="reservations-tbody">
                   <!-- Populated by admin.js -->
                 </tbody>
               </table>
@@ -375,19 +401,19 @@
             </div>
 
             <div class="table-scroll-wrap" role="region" aria-label="Guest directory table" tabindex="0">
-              <table class="admin-table" id="guests-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Guest Profile</th>
-                    <th scope="col">Preferred Suite</th>
-                    <th scope="col">Stays &amp; Nights</th>
-                    <th scope="col">Cumulative Spend</th>
-                    <th scope="col">Last Check-In</th>
-                    <th scope="col">Latest Status</th>
-                    <th scope="col" class="col-actions">Quick Action</th>
+              <table role="table" class="admin-table" id="guests-table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Guest Profile</th>
+                    <th role="columnheader" scope="col">Preferred Suite</th>
+                    <th role="columnheader" scope="col">Stays &amp; Nights</th>
+                    <th role="columnheader" scope="col">Cumulative Spend</th>
+                    <th role="columnheader" scope="col">Last Check-In</th>
+                    <th role="columnheader" scope="col">Latest Status</th>
+                    <th role="columnheader" scope="col" class="col-actions">Quick Action</th>
                   </tr>
                 </thead>
-                <tbody id="guests-tbody">
+                <tbody role="rowgroup" id="guests-tbody">
                   <!-- Populated by admin.js -->
                 </tbody>
               </table>
@@ -419,16 +445,16 @@
             </div>
 
             <div class="table-scroll-wrap" role="region" aria-label="Audit log table" tabindex="0">
-              <table class="admin-table" id="logs-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Timestamp</th>
-                    <th scope="col">Reference</th>
-                    <th scope="col">Action</th>
-                    <th scope="col">Operational Details</th>
+              <table role="table" class="admin-table" id="logs-table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Timestamp</th>
+                    <th role="columnheader" scope="col">Reference</th>
+                    <th role="columnheader" scope="col">Action</th>
+                    <th role="columnheader" scope="col">Operational Details</th>
                   </tr>
                 </thead>
-                <tbody id="logs-tbody">
+                <tbody role="rowgroup" id="logs-tbody">
                   <!-- Populated by admin.js -->
                 </tbody>
               </table>
@@ -711,6 +737,27 @@
       <footer class="overlay-footer">
         <button class="btn-secondary" id="cancel-add-suite-btn" type="button">Cancel</button>
         <button class="btn-primary" id="submit-add-suite-btn" type="submit" form="add-suite-form">Add suite</button>
+      </footer>
+    </div>
+  </div>
+  <div class="overlay-backdrop" id="delete-suite-modal" role="dialog" aria-modal="true" aria-labelledby="delete-suite-title" aria-describedby="delete-suite-description" tabindex="-1" hidden inert>
+    <div class="modal-dialog suite-delete-dialog">
+      <header class="overlay-header">
+        <h2 class="overlay-title" id="delete-suite-title">Delete suite?</h2>
+        <button class="icon-btn" id="close-delete-suite-btn" type="button" aria-label="Close suite deletion confirmation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </header>
+      <div class="overlay-form suite-delete-body">
+        <p id="delete-suite-description"></p>
+        <div class="form-error-msg" id="delete-suite-error" role="alert" hidden></div>
+      </div>
+      <footer class="overlay-footer">
+        <button class="btn-secondary" id="cancel-delete-suite-btn" type="button">Cancel</button>
+        <button class="btn-primary" id="view-suite-reservations-btn" type="button" hidden>View reservations</button>
+        <button class="btn-danger" id="confirm-delete-suite-btn" type="button">Delete suite</button>
       </footer>
     </div>
   </div>

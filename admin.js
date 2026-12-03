@@ -31,6 +31,7 @@
     ["kajtaz-villa", "assets/suites/kajtaz_villa.jpg"],
     ["neretva-studio", "assets/suites/neretva_studio.jpg"],
   ]);
+  const SIDEBAR_STORAGE_KEY = "mostar_staff_sidebar_pinned";
 
   const state = {
     csrfToken: "",
@@ -39,6 +40,7 @@
     activeView: "dashboard",
     search: "",
     statusFilter: "All",
+    reservationSuiteFilter: null,
     sortBy: "check_in",
     sortDir: "ASC",
     guestSearch: "",
@@ -80,6 +82,7 @@
   const mobileSidebarBtn = document.getElementById("mobile-sidebar-btn");
   const mobileSidebar = window.matchMedia("(max-width: 1023px)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let desktopSidebarExpanded = readSidebarPreference();
 
   const viewHeadingEl = document.getElementById("view-heading");
   const viewSubheadingEl = document.getElementById("view-subheading");
@@ -111,9 +114,17 @@
 
   // Reservations Elements
   const resSearchInput = document.getElementById("res-search-input");
+  const reservationSuiteFilterEl = document.getElementById("reservation-suite-filter");
+  const reservationSuiteFilterLabel = document.getElementById("reservation-suite-filter-label");
+  const clearReservationSuiteFilterBtn = document.getElementById("clear-reservation-suite-filter-btn");
   const statusFilterBar = document.getElementById("status-filter-bar");
   const resTable = document.getElementById("reservations-table");
   const resTbody = document.getElementById("reservations-tbody");
+  const reservationSortButtons = Array.from(resTable?.querySelectorAll("[data-sort]") || []);
+  const mobileReservationLedger = window.matchMedia("(max-width: 680px)");
+  const mobileReservationSort = document.getElementById("res-mobile-sort");
+  const mobileReservationSortDirection = document.getElementById("res-mobile-sort-direction");
+  const mobileReservationSortGroup = mobileReservationSort?.closest(".ledger-mobile-sort");
   const exportCsvBtn = document.getElementById("export-csv-btn");
   const topbarWalkinBtn = document.getElementById("topbar-walkin-btn");
   const refreshPortalBtn = document.getElementById("refresh-portal-btn");
@@ -139,6 +150,15 @@
   const addSuiteDesc = document.getElementById("add-suite-desc");
   const addSuiteAmenities = document.getElementById("add-suite-amenities");
   const addSuiteError = document.getElementById("add-suite-error");
+
+  const deleteSuiteModal = document.getElementById("delete-suite-modal");
+  const deleteSuiteTitle = document.getElementById("delete-suite-title");
+  const deleteSuiteDescription = document.getElementById("delete-suite-description");
+  const deleteSuiteError = document.getElementById("delete-suite-error");
+  const cancelDeleteSuiteBtn = document.getElementById("cancel-delete-suite-btn");
+  const closeDeleteSuiteBtn = document.getElementById("close-delete-suite-btn");
+  const confirmDeleteSuiteBtn = document.getElementById("confirm-delete-suite-btn");
+  const viewSuiteReservationsBtn = document.getElementById("view-suite-reservations-btn");
 
   // Guests Elements
   const guestSearchInput = document.getElementById("guest-search-input");
@@ -198,6 +218,8 @@
   let walkinTray = [];
   let editTray = [];
   let suiteSlugEditedManually = false;
+  let suiteToDelete = null;
+  let deletingSuite = false;
   let activeOverlay = null;
   let overlayOpener = null;
 
@@ -337,7 +359,7 @@
   }
 
   function openMobileDrawer() {
-    if (!layoutEl) return;
+    if (!layoutEl || !mobileSidebar.matches) return;
     layoutEl.classList.add("is-drawer-open");
     if (sidebarBackdrop) sidebarBackdrop.hidden = false;
     updateSidebarAccessibility();
@@ -364,14 +386,47 @@
   }
 
   function updateSidebarAccessibility() {
+    if (!layoutEl) return;
     const drawerOpen = mobileSidebar.matches && layoutEl.classList.contains("is-drawer-open");
     const expanded = mobileSidebar.matches ? drawerOpen : !layoutEl.classList.contains("is-sidebar-collapsed");
     if (sidebarEl) sidebarEl.inert = mobileSidebar.matches && !drawerOpen;
     if (mainEl) mainEl.inert = drawerOpen;
     if (skipLinkEl) skipLinkEl.inert = drawerOpen;
     sidebarToggleBtn?.setAttribute("aria-expanded", String(expanded));
-    sidebarToggleBtn?.setAttribute("aria-label", mobileSidebar.matches ? "Close navigation" : expanded ? "Collapse navigation" : "Expand navigation");
+    const toggleLabel = expanded ? "Close sidebar" : "Open sidebar";
+    sidebarToggleBtn?.setAttribute("aria-label", toggleLabel);
+    if (sidebarToggleBtn) sidebarToggleBtn.title = toggleLabel;
     mobileSidebarBtn?.setAttribute("aria-expanded", String(drawerOpen));
+  }
+
+  function readSidebarPreference() {
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleDesktopSidebar() {
+    desktopSidebarExpanded = !desktopSidebarExpanded;
+    const expanded = desktopSidebarExpanded;
+    const updateLayout = () => {
+      layoutEl?.classList.toggle("is-sidebar-collapsed", !expanded);
+      updateSidebarAccessibility();
+    };
+
+    if (document.startViewTransition && !reducedMotion.matches) {
+      document.startViewTransition(updateLayout).ready.catch(() => {
+        // A newer toggle can skip this animation and still apply the layout update.
+      });
+    } else {
+      updateLayout();
+    }
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(expanded));
+    } catch {
+      // The current tab can still use the selected navigation width.
+    }
   }
 
   // ==========================================
@@ -420,7 +475,9 @@
     }
 
     if (!response.ok || !data.ok) {
-      throw new Error(data.error || "Operation failed.");
+      const error = new Error(data.error || "Operation failed.");
+      error.code = data.code;
+      throw error;
     }
 
     return data;
@@ -478,12 +535,16 @@
   }
 
   function reservationQuery() {
-    return new URLSearchParams({
+    const query = new URLSearchParams({
       search: state.search,
       status: state.statusFilter,
       sort_by: state.sortBy,
       sort_dir: state.sortDir,
-    }).toString();
+    });
+    if (state.reservationSuiteFilter) {
+      query.set("suite_code", state.reservationSuiteFilter.suite_code);
+    }
+    return query.toString();
   }
 
   function canExportReservations() {
@@ -717,8 +778,8 @@
 
     if (!state.bookings.length) {
       resTbody.innerHTML = `
-        <tr>
-          <td colspan="7" class="ops-empty">No reservations match your active search or status filter.</td>
+        <tr role="row">
+          <td role="cell" colspan="7" class="ops-empty">No reservations match your filters.</td>
         </tr>
       `;
       return;
@@ -757,30 +818,30 @@
           : escapeHtml(b.guest_email);
 
         return `
-          <tr data-row-id="${Number(b.id)}">
-            <td class="tabular">
+          <tr role="row" data-row-id="${Number(b.id)}">
+            <td role="cell" class="tabular" data-label="Reference">
               <span class="ref-code-badge">${escapeHtml(b.booking_ref)}</span>
             </td>
-            <td>
+            <td role="cell" data-label="Guest">
               <span class="cell-primary">${escapeHtml(b.guest_name)}</span>
               <span class="cell-secondary">${contactLine}</span>
             </td>
-            <td>
+            <td role="cell" data-label="Heritage Suite">
               <span class="cell-primary">${suiteHeading}</span>
               ${reqText}
             </td>
-            <td class="tabular">
+            <td role="cell" class="tabular" data-label="Check-In / Out">
               <span class="cell-primary">${escapeHtml(b.check_in)} → ${escapeHtml(b.check_out)}</span>
               <span class="cell-secondary">${formatCount(b.nights, "night")} · ${formatCount(b.guests, "guest")}</span>
             </td>
-            <td class="tabular">
+            <td role="cell" class="tabular" data-label="Folio (€)">
               <span class="cell-primary">${formatEuro(b.total_price)}</span>
               <span class="cell-secondary">€${Number(b.nightly_rate).toFixed(0)}/nt</span>
             </td>
-            <td>
+            <td role="cell" data-label="Status">
               <span class="status-badge" data-status="${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
             </td>
-            <td class="col-actions">
+            <td role="cell" class="col-actions" data-label="Actions">
               <div class="row-actions">
                 ${quickActionBtn}
                 <button class="btn-action-sm" type="button" data-edit-booking="${Number(b.id)}">Edit</button>
@@ -792,9 +853,43 @@
       .join("");
   }
 
+  function renderReservationFilters() {
+    statusFilterBar?.querySelectorAll(".filter-tab").forEach((button) => {
+      const active = button.dataset.status === state.statusFilter;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    const suite = state.reservationSuiteFilter;
+    if (reservationSuiteFilterEl) reservationSuiteFilterEl.hidden = !suite;
+    if (reservationSuiteFilterLabel) reservationSuiteFilterLabel.textContent = suite ? `Suite: ${suite.name}` : "";
+  }
+
+  function loadSuiteReservationResults() {
+    renderReservationFilters();
+    if (resTbody) {
+      resTbody.innerHTML = '<tr role="row"><td role="cell" colspan="7" class="ops-empty">Loading reservations…</td></tr>';
+    }
+    loadPortalData().catch((err) => {
+      if (resTbody) {
+        resTbody.innerHTML = '<tr role="row"><td role="cell" colspan="7" class="ops-empty">Unable to load reservations.</td></tr>';
+      }
+      showToast(err.message, true);
+    });
+  }
+
+  function openSuiteReservations(suite) {
+    state.reservationSuiteFilter = { suite_code: suite.suite_code, name: suite.name };
+    state.search = "";
+    state.statusFilter = "All";
+    if (resSearchInput) resSearchInput.value = "";
+    loadSuiteReservationResults();
+    window.location.hash = "reservations";
+    activateView("reservations", true);
+  }
+
   function renderReservationSort() {
     const ascending = state.sortDir === "ASC";
-    resTable?.querySelectorAll("[data-sort]").forEach((button) => {
+    reservationSortButtons.forEach((button) => {
       const isCurrent = button.dataset.sort === state.sortBy;
       const header = button.closest("th");
       button.classList.toggle("is-sorted", isCurrent);
@@ -803,6 +898,38 @@
       const indicator = button.querySelector(".sort-indicator");
       if (indicator) indicator.textContent = isCurrent ? (ascending ? "↑" : "↓") : "↕";
     });
+    if (mobileReservationSort) mobileReservationSort.value = state.sortBy;
+    if (mobileReservationSortDirection) {
+      mobileReservationSortDirection.textContent = ascending ? "Ascending" : "Descending";
+    }
+  }
+
+  function syncReservationSortLayout() {
+    const mobile = mobileReservationLedger.matches;
+    // Capture focus before hiding the outgoing controls.
+    const focusedControl = document.activeElement;
+    if (mobileReservationSortGroup) mobileReservationSortGroup.hidden = !mobile;
+    reservationSortButtons.forEach((button) => {
+      button.hidden = mobile;
+      if (mobile) button.tabIndex = -1;
+      else button.removeAttribute("tabindex");
+      const mobileHeading = button.closest("th")?.querySelector("[data-mobile-sort-heading]");
+      if (mobileHeading) mobileHeading.hidden = !mobile;
+    });
+
+    if (mobile && reservationSortButtons.includes(focusedControl)) {
+      mobileReservationSort?.focus();
+    } else if (!mobile && mobileReservationSortGroup?.contains(focusedControl)) {
+      reservationSortButtons.find((button) => button.dataset.sort === state.sortBy)?.focus();
+    }
+  }
+
+  function setReservationSort(column, direction) {
+    if (state.sortBy === column && state.sortDir === direction) return;
+    state.sortBy = column;
+    state.sortDir = direction;
+    renderReservationSort();
+    loadPortalData().catch((err) => showToast(err.message, true));
   }
 
   function getSuitePhoto(suite) {
@@ -832,6 +959,9 @@
   function renderSuites() {
     if (!suitesGridEl) return;
 
+    const openSuiteId = suitesGridEl.querySelector(".suite-actions[open]")?.dataset.suiteActions;
+    const focusedControl = document.activeElement;
+    const focusedSuiteId = focusedControl?.closest(".suite-actions")?.dataset.suiteActions;
     const rateDrafts = new Map();
     suitesGridEl.querySelectorAll("[data-rate-input]").forEach((input) => {
       if (input.value !== input.defaultValue) rateDrafts.set(input.dataset.rateInput, input.value);
@@ -851,9 +981,11 @@
         const photoMarkup = photo
           ? `<img class="suite-card-photo" src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
           : "";
+        const actions = renderSuiteActions(s);
 
         return `
           <article class="${cardClass}" data-suite-card="${escapeHtml(s.suite_code)}">
+            ${actions}
             <div class="suite-card-media" aria-hidden="true">${photoMarkup}</div>
             <div class="suite-card-top">
               <div>
@@ -916,6 +1048,49 @@
       const draft = rateDrafts.get(input.dataset.rateInput);
       if (draft !== undefined && Number(draft) !== Number(input.defaultValue)) input.value = draft;
     });
+    if (activeOverlay) return;
+    const openActions = getSuiteActions(openSuiteId);
+    if (openActions) openActions.open = true;
+    if (focusedSuiteId) {
+      const actions = getSuiteActions(focusedSuiteId);
+      const selector = ["summary", "[data-delete-suite]", "[data-view-suite-reservations]"]
+        .find((candidate) => focusedControl.matches(candidate));
+      const replacement = actions?.open && selector ? actions.querySelector(selector) : null;
+      (replacement || actions?.querySelector("summary") || viewHeadingEl)?.focus({ preventScroll: true });
+    }
+  }
+
+  function getSuiteActions(suiteId) {
+    return suiteId ? suitesGridEl?.querySelector(`.suite-actions[data-suite-actions="${Number(suiteId)}"]`) : null;
+  }
+
+  function renderSuiteActions(suite) {
+    if (!suite.is_staff_created) return "";
+
+    const linkedCount = Number(suite.linked_reservations_count);
+    const suiteId = Number(suite.id);
+    let action;
+    if (suite.can_delete) {
+      action = `<button class="suite-action-delete" type="button" data-delete-suite="${suiteId}">Delete suite</button>`;
+    } else if (linkedCount > 0) {
+      action = `
+        <p class="suite-action-note">Linked to ${formatCount(linkedCount, "reservation")}. This suite can’t be deleted.</p>
+        <button type="button" data-view-suite-reservations="${suiteId}">View reservations</button>`;
+    } else {
+      return "";
+    }
+
+    return `
+      <details class="suite-actions" data-suite-actions="${suiteId}">
+        <summary aria-label="Actions for ${escapeHtml(suite.name)}">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="1.5" />
+            <circle cx="12" cy="12" r="1.5" />
+            <circle cx="19" cy="12" r="1.5" />
+          </svg>
+        </summary>
+        <div class="suite-actions-menu">${action}</div>
+      </details>`;
   }
 
   function renderGuests() {
@@ -936,8 +1111,8 @@
 
     if (!filtered.length) {
       guestsTbody.innerHTML = `
-        <tr>
-          <td colspan="7" class="ops-empty">No guest profiles match your search filter.</td>
+        <tr role="row">
+          <td role="cell" colspan="7" class="ops-empty">No guest profiles match your search filter.</td>
         </tr>
       `;
       return;
@@ -948,27 +1123,27 @@
         const latestStatus = g.latest_status || "Confirmed";
         const phoneDisplay = g.guest_phone ? ` · ${escapeHtml(g.guest_phone)}` : "";
         return `
-          <tr>
-            <td>
+          <tr role="row">
+            <td role="cell" data-label="Guest Profile">
               <span class="cell-primary">${escapeHtml(g.guest_name)}</span>
               <span class="cell-secondary">${escapeHtml(g.guest_email)}${phoneDisplay}</span>
             </td>
-            <td>
+            <td role="cell" data-label="Preferred Suite">
               <span class="cell-primary">${escapeHtml(g.preferred_suite_name)}</span>
               <span class="cell-secondary">${escapeHtml(g.preferred_suite_code)}</span>
             </td>
-            <td class="tabular">
+            <td role="cell" class="tabular" data-label="Stays &amp; Nights">
               <span class="cell-primary">${Number(g.stays_count)} ${Number(g.stays_count) === 1 ? "stay" : "stays"}</span>
               <span class="cell-secondary">${Number(g.total_nights)} total nights</span>
             </td>
-            <td class="tabular">
+            <td role="cell" class="tabular" data-label="Cumulative Spend">
               <span class="cell-primary">${formatEuro(g.total_spent)}</span>
             </td>
-            <td class="tabular">${escapeHtml(g.last_check_in)}</td>
-            <td>
+            <td role="cell" class="tabular" data-label="Last Check-In">${escapeHtml(g.last_check_in)}</td>
+            <td role="cell" data-label="Latest Status">
               <span class="status-badge" data-status="${escapeHtml(latestStatus)}">${escapeHtml(latestStatus)}</span>
             </td>
-            <td class="col-actions">
+            <td role="cell" class="col-actions" data-label="Quick Action">
               <button
                 class="btn-action-sm is-accent"
                 type="button"
@@ -1004,8 +1179,8 @@
 
     if (!filtered.length) {
       logsTbody.innerHTML = `
-        <tr>
-          <td colspan="4" class="ops-empty">No audit log events match your filter criteria.</td>
+        <tr role="row">
+          <td role="cell" colspan="4" class="ops-empty">No audit log events match your filter criteria.</td>
         </tr>
       `;
       return;
@@ -1014,17 +1189,17 @@
     logsTbody.innerHTML = filtered
       .map((entry) => {
         return `
-          <tr>
-            <td class="tabular">
+          <tr role="row">
+            <td role="cell" class="tabular" data-label="Timestamp">
               <span class="cell-secondary">${escapeHtml(entry.created_at)}</span>
             </td>
-            <td class="tabular">
+            <td role="cell" class="tabular" data-label="Reference">
               <span class="ref-code-badge">${escapeHtml(entry.booking_ref)}</span>
             </td>
-            <td>
+            <td role="cell" data-label="Action">
               <span class="cell-primary">${escapeHtml(entry.action)}</span>
             </td>
-            <td>${escapeHtml(entry.details)}</td>
+            <td role="cell" data-label="Operational Details">${escapeHtml(entry.details)}</td>
           </tr>
         `;
       })
@@ -1342,6 +1517,35 @@
     setFormError(addSuiteError, "");
   }
 
+  function openDeleteSuiteModal(suite, opener) {
+    if (!deleteSuiteModal) return;
+    suiteToDelete = suite;
+    deleteSuiteTitle.textContent = `Delete ${suite.name}?`;
+    deleteSuiteDescription.textContent = "This permanently removes the suite from Suites & Rates and the guest booking site.";
+    setFormError(deleteSuiteError, "");
+    confirmDeleteSuiteBtn.hidden = false;
+    viewSuiteReservationsBtn.hidden = true;
+    openOverlay(deleteSuiteModal, opener, cancelDeleteSuiteBtn);
+  }
+
+  function closeDeleteSuiteModal() {
+    if (activeOverlay !== deleteSuiteModal || deletingSuite) return;
+    if (suiteToDelete && state.activeView === "suites" && !overlayOpener?.isConnected) {
+      overlayOpener = getSuiteActions(suiteToDelete.id)?.querySelector("summary");
+    }
+    closeOverlay(deleteSuiteModal);
+    suiteToDelete = null;
+  }
+
+  function setDeleteSuitePending(pending) {
+    deletingSuite = pending;
+    closeDeleteSuiteBtn.disabled = pending;
+    cancelDeleteSuiteBtn.disabled = pending;
+    confirmDeleteSuiteBtn.disabled = pending;
+    confirmDeleteSuiteBtn.textContent = pending ? "Deleting…" : "Delete suite";
+    if (pending) deleteSuiteModal.focus();
+  }
+
   // ==========================================
   // 5. MUTATION HANDLERS & CSV EXPORT
   // ==========================================
@@ -1512,6 +1716,39 @@
     }
   }
 
+  async function handleDeleteSuite() {
+    const suite = suiteToDelete;
+    if (!suite || deletingSuite || confirmDeleteSuiteBtn.hidden) return;
+
+    setFormError(deleteSuiteError, "");
+    setDeleteSuitePending(true);
+    try {
+      const data = await writePortalData("delete_suite", { id: Number(suite.id) });
+      setDeleteSuitePending(false);
+      closeDeleteSuiteModal();
+      viewHeadingEl?.focus({ preventScroll: true });
+      broadcastHotelUpdate("suites_updated", { suite_code: data.deleted_suite_code || suite.suite_code });
+      showToast(data.message || `${suite.name} was deleted.`);
+    } catch (err) {
+      setDeleteSuitePending(false);
+      setFormError(
+        deleteSuiteError,
+        err instanceof TypeError ? "Unable to delete the suite. Check your connection and try again." : err.message,
+        true
+      );
+      if (err.code === "suite_has_reservations") {
+        confirmDeleteSuiteBtn.hidden = true;
+        viewSuiteReservationsBtn.hidden = false;
+        viewSuiteReservationsBtn.focus();
+      } else if (err.code === "suite_not_found" || err.code === "suite_protected") {
+        confirmDeleteSuiteBtn.hidden = true;
+        cancelDeleteSuiteBtn.focus();
+      } else {
+        confirmDeleteSuiteBtn.focus();
+      }
+    }
+  }
+
   async function handleSuiteUpdate(suiteCode, changes, triggerBtn) {
     if (triggerBtn) triggerBtn.disabled = true;
     try {
@@ -1597,7 +1834,8 @@
     });
     document.querySelector(".sidebar-nav")?.addEventListener("click", (event) => {
       const navLink = event.target.closest(".nav-link");
-      if (mobileSidebar.matches && navLink?.dataset.view === state.activeView) {
+      if (navLink?.dataset.view !== state.activeView) return;
+      if (mobileSidebar.matches) {
         closeMobileDrawer({ returnFocus: false });
         viewHeadingEl?.focus({ preventScroll: true });
       }
@@ -1606,14 +1844,13 @@
     if (sidebarBackdrop) {
       sidebarBackdrop.addEventListener("click", closeMobileDrawer);
     }
-    mobileSidebar.addEventListener("change", closeMobileDrawer);
+    mobileSidebar.addEventListener("change", () => closeMobileDrawer());
     mobileSidebarBtn?.addEventListener("click", openMobileDrawer);
     sidebarToggleBtn?.addEventListener("click", () => {
       if (mobileSidebar.matches) {
         closeMobileDrawer();
       } else {
-        layoutEl.classList.toggle("is-sidebar-collapsed");
-        updateSidebarAccessibility();
+        toggleDesktopSidebar();
       }
     });
 
@@ -1693,9 +1930,28 @@
     }
     if (addSuiteForm) addSuiteForm.addEventListener("submit", handleAddSuiteSubmit);
 
+    closeDeleteSuiteBtn?.addEventListener("click", closeDeleteSuiteModal);
+    cancelDeleteSuiteBtn?.addEventListener("click", closeDeleteSuiteModal);
+    deleteSuiteModal?.addEventListener("click", (event) => {
+      if (event.target === deleteSuiteModal) closeDeleteSuiteModal();
+    });
+    confirmDeleteSuiteBtn?.addEventListener("click", handleDeleteSuite);
+    viewSuiteReservationsBtn?.addEventListener("click", () => {
+      const suite = suiteToDelete;
+      if (!suite || deletingSuite) return;
+      closeDeleteSuiteModal();
+      openSuiteReservations(suite);
+    });
+
     suitesGridEl?.addEventListener("error", (event) => {
       if (event.target.matches(".suite-card-photo")) event.target.remove();
     }, true);
+    const closeSuiteActionsOutside = (event) => {
+      const openActions = suitesGridEl?.querySelector(".suite-actions[open]");
+      if (openActions && !openActions.contains(event.target)) openActions.open = false;
+    };
+    document.addEventListener("click", closeSuiteActionsOutside);
+    document.addEventListener("focusin", closeSuiteActionsOutside);
 
     // Delegated clicks inside main content (1-click check-in/out, edit drawer, suite controls, repeat guest stay)
     document.addEventListener("click", (event) => {
@@ -1741,6 +1997,22 @@
         return;
       }
 
+      const suiteAction = event.target.closest("[data-delete-suite], [data-view-suite-reservations]");
+      if (suiteAction) {
+        const suiteId = Number(suiteAction.dataset.deleteSuite ?? suiteAction.dataset.viewSuiteReservations);
+        const suite = state.suites.find((item) => Number(item.id) === suiteId);
+        const actions = suiteAction.closest(".suite-actions");
+        if (!suite || !actions) return;
+
+        actions.open = false;
+        if (suiteAction.hasAttribute("data-delete-suite") && suite.can_delete) {
+          openDeleteSuiteModal(suite, actions.querySelector("summary"));
+        } else if (!suiteAction.hasAttribute("data-delete-suite")) {
+          openSuiteReservations(suite);
+        }
+        return;
+      }
+
       const repeatBtn = event.target.closest("[data-repeat-guest-email]");
       if (repeatBtn) {
         openWalkinModal(repeatBtn, {
@@ -1768,6 +2040,11 @@
         }, 220);
       });
     }
+    clearReservationSuiteFilterBtn?.addEventListener("click", () => {
+      state.reservationSuiteFilter = null;
+      resSearchInput?.focus();
+      loadSuiteReservationResults();
+    });
 
     // Status Filter Bar
     if (statusFilterBar) {
@@ -1775,32 +2052,25 @@
         const tab = event.target.closest("[data-status]");
         if (!tab) return;
         state.statusFilter = tab.dataset.status || "All";
-        statusFilterBar.querySelectorAll(".filter-tab").forEach((btn) => {
-          const active = btn === tab;
-          btn.classList.toggle("is-active", active);
-          btn.setAttribute("aria-pressed", String(active));
-        });
+        renderReservationFilters();
         loadPortalData().catch((err) => showToast(err.message, true));
       });
     }
 
-    // Sortable Column Headers
-    if (resTable) {
-      resTable.addEventListener("click", (event) => {
-        const sortBtn = event.target.closest("[data-sort]");
-        if (!sortBtn) return;
-        const col = sortBtn.dataset.sort;
-        if (state.sortBy === col) {
-          state.sortDir = state.sortDir === "ASC" ? "DESC" : "ASC";
-        } else {
-          state.sortBy = col;
-          state.sortDir = "ASC";
-        }
-
-        renderReservationSort();
-        loadPortalData().catch((err) => showToast(err.message, true));
-      });
-    }
+    // Reservation sorting shares one query across the table and mobile controls.
+    resTable?.addEventListener("click", (event) => {
+      const column = event.target.closest("[data-sort]")?.dataset.sort;
+      if (!column) return;
+      const descending = state.sortBy === column && state.sortDir === "ASC";
+      setReservationSort(column, descending ? "DESC" : "ASC");
+    });
+    mobileReservationSort?.addEventListener("change", () => {
+      if (mobileReservationSort.value) setReservationSort(mobileReservationSort.value, "ASC");
+    });
+    mobileReservationSortDirection?.addEventListener("click", () => {
+      setReservationSort(state.sortBy, state.sortDir === "ASC" ? "DESC" : "ASC");
+    });
+    mobileReservationLedger.addEventListener("change", syncReservationSortLayout);
 
     // Export CSV
     if (exportCsvBtn) {
@@ -1851,7 +2121,16 @@
         if (activeOverlay === walkinModal && walkinModal) closeWalkinModal();
         else if (activeOverlay === editDrawer && editDrawer) closeEditDrawer();
         else if (activeOverlay === addSuiteModal && addSuiteModal) closeAddSuiteModal();
-        else closeMobileDrawer();
+        else if (activeOverlay === deleteSuiteModal && deleteSuiteModal) closeDeleteSuiteModal();
+        else {
+          const openActions = suitesGridEl?.querySelector(".suite-actions[open]");
+          if (openActions) {
+            openActions.open = false;
+            openActions.querySelector("summary")?.focus();
+          } else {
+            closeMobileDrawer();
+          }
+        }
       }
     });
 
@@ -1877,8 +2156,10 @@
     });
   }
 
+  layoutEl?.classList.toggle("is-sidebar-collapsed", !desktopSidebarExpanded);
   activateView(resolveRouteFromHash());
   renderReservationSort();
+  syncReservationSortLayout();
   updateCsvExportAvailability();
   bindEvents();
   bootstrapSession();
