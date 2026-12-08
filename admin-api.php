@@ -111,11 +111,6 @@ function ensureAdminSchema(PDO $pdo): void
         $pdo->exec("ALTER TABLE `suites` ADD COLUMN `is_available` TINYINT(1) NOT NULL DEFAULT 1 AFTER `max_guests`");
     }
 
-    $phoneColStmt = $pdo->query("SHOW COLUMNS FROM `bookings` LIKE 'guest_phone'");
-    if (!$phoneColStmt->fetch()) {
-        $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `guest_phone` VARCHAR(40) NOT NULL DEFAULT '' AFTER `guest_email`");
-    }
-
     $statusColStmt = $pdo->query("SHOW COLUMNS FROM `bookings` LIKE 'status'");
     $statusCol = $statusColStmt->fetch();
     if ($statusCol && isset($statusCol['Type']) && strpos((string) $statusCol['Type'], 'Checked-Out') === false) {
@@ -326,11 +321,11 @@ function rejectAdminBookingConflict(PDO $pdo, array $suiteCodes, string $checkIn
             b.booking_ref,
             b.check_in,
             b.check_out,
-            COALESCE(s.name, bi.suite_code, b.suite_code, 'Heritage Suite') AS suite_name
+            COALESCE(s.name, bi.suite_code, 'Heritage Suite') AS suite_name
         FROM bookings b
-        LEFT JOIN booking_items bi ON bi.booking_id = b.id
-        LEFT JOIN suites s ON s.suite_code = COALESCE(bi.suite_code, b.suite_code)
-        WHERE COALESCE(bi.suite_code, b.suite_code) IN ({$placeholders})
+        INNER JOIN booking_items bi ON bi.booking_id = b.id
+        LEFT JOIN suites s ON s.suite_code = bi.suite_code
+        WHERE bi.suite_code IN ({$placeholders})
           AND b.status IN ('Confirmed', 'Checked-In', 'Pending')
           AND b.check_in < ?
           AND b.check_out > ?
@@ -355,13 +350,13 @@ function rejectAdminBookingConflict(PDO $pdo, array $suiteCodes, string $checkIn
     }
 }
 
-function loadAdminBookingSuiteCodes(PDO $pdo, int $bookingId, string $primarySuite, bool $lock = false): array
+function loadAdminBookingSuiteCodes(PDO $pdo, int $bookingId, string $primarySuite = '', bool $lock = false): array
 {
     $sql = 'SELECT suite_code FROM booking_items WHERE booking_id = :id ORDER BY suite_code';
     $stmt = $pdo->prepare($lock ? $sql . ' FOR UPDATE' : $sql);
     $stmt->execute([':id' => $bookingId]);
     $codes = $stmt->fetchAll(PDO::FETCH_COLUMN);
-    return $codes === [] ? [$primarySuite] : array_values(array_unique($codes));
+    return $codes === [] && $primarySuite !== '' ? [$primarySuite] : array_values(array_unique($codes));
 }
 
 function lockAndPriceAdminSuitesInTransaction(
@@ -452,32 +447,10 @@ function attachItemsToBookingRows(array $rows, array $itemsByBookingId, array $s
     foreach ($rows as &$row) {
         $bId   = (int) $row['id'];
         $items = $itemsByBookingId[$bId] ?? [];
-        if (count($items) === 0 && !empty($row['suite_code']) && isset($suiteMap[$row['suite_code']])) {
-            $sc    = (string) $row['suite_code'];
-            $sInfo = $suiteMap[$sc];
-            $alloc = (int) ($row['guests'] ?? $row['total_guests'] ?? 2);
-            $maxG  = max(1, (int) $sInfo['max_guests']);
-            $nights = max(1, (int) ($row['nights'] ?? $row['total_nights'] ?? 1));
-            $extra = max(0, $alloc - $maxG);
-            $items = [[
-                'id'                => 0,
-                'booking_id'        => $bId,
-                'suite_code'        => $sc,
-                'guests_allocated'  => $alloc,
-                'max_guests'        => $maxG,
-                'extra_guests'      => $extra,
-                'extra_bedding_fee' => round($extra * 35.0 * $nights, 2),
-                'nightly_rate'      => (float) $sInfo['nightly_rate'],
-                'subtotal'          => (float) $row['total_price'],
-                'suite_name'        => (string) $sInfo['name'],
-                'suite_kicker'      => (string) $sInfo['kicker'],
-                'pin_icon_url'      => (string) $sInfo['pin_icon_url'],
-            ]];
-        }
         $row['items']        = $items;
         $names               = array_map(static fn(array $i): string => (string) $i['suite_name'], $items);
-        $row['suite_name']   = count($names) > 0 ? implode(' + ', $names) : ($row['suite_name'] ?? 'Heritage Suite');
-        $row['suite_code']   = $items[0]['suite_code'] ?? ($row['suite_code'] ?? 'stari-most');
+        $row['suite_name']   = count($names) > 0 ? implode(' + ', $names) : 'Heritage Suite';
+        $row['suite_code']   = $items[0]['suite_code'] ?? 'stari-most';
         $row['nightly_rate'] = array_sum(array_map(static fn(array $i): float => (float) $i['nightly_rate'], $items));
     }
     unset($row);
@@ -515,15 +488,8 @@ function suiteWasStaffCreated(array $suite, array $audits): bool
 
 function countSuiteReservations(PDO $pdo, string $suiteCode): int
 {
-    $stmt = $pdo->prepare("
-        SELECT COUNT(*)
-        FROM (
-            SELECT id AS booking_id FROM bookings WHERE suite_code = :primary_suite_code
-            UNION
-            SELECT booking_id FROM booking_items WHERE suite_code = :item_suite_code
-        ) AS suite_reservations
-    ");
-    $stmt->execute([':primary_suite_code' => $suiteCode, ':item_suite_code' => $suiteCode]);
+    $stmt = $pdo->prepare('SELECT COUNT(DISTINCT booking_id) FROM booking_items WHERE suite_code = :suite_code');
+    $stmt->execute([':suite_code' => $suiteCode]);
     return (int) $stmt->fetchColumn();
 }
 
@@ -556,6 +522,9 @@ function fetchPortalState(
     $businessDate = (new DateTimeImmutable('today', new DateTimeZone('Europe/Sarajevo')))->format('Y-m-d');
 
     // 1. Suites ordered by id ASC
+    $amenitiesMap = fetchSuiteAmenitiesMap($pdo);
+    $imagesMap    = fetchSuiteImagesMap($pdo);
+
     $suitesStmt = $pdo->query("
         SELECT
             s.id,
@@ -566,20 +535,14 @@ function fetchPortalState(
             s.nightly_rate,
             s.pin_icon_url,
             s.max_guests,
-            s.amenities,
-            s.gallery_json,
             s.is_active,
             s.is_available,
             UNIX_TIMESTAMP(s.created_at) AS created_timestamp,
             COALESCE(r.reservation_count, 0) AS linked_reservations_count
         FROM suites s
         LEFT JOIN (
-            SELECT suite_code, COUNT(*) AS reservation_count
-            FROM (
-                SELECT suite_code, id AS booking_id FROM bookings WHERE suite_code IS NOT NULL
-                UNION
-                SELECT suite_code, booking_id FROM booking_items
-            ) AS suite_reservations
+            SELECT suite_code, COUNT(DISTINCT booking_id) AS reservation_count
+            FROM booking_items
             GROUP BY suite_code
         ) r ON r.suite_code = s.suite_code
         WHERE s.is_active = 1
@@ -598,15 +561,15 @@ function fetchPortalState(
         $creationAuditsBySuiteId[(int) $audit['suite_id']][] = $audit;
     }
 
-    // Compute per-suite booking count & revenue across booking_items (with fallback for legacy rows)
+    // Compute per-suite booking count & revenue across booking_items
     $suiteStatsRows = $pdo->query("
         SELECT
-            COALESCE(bi.suite_code, b.suite_code) AS sc,
+            bi.suite_code AS sc,
             b.id AS booking_id,
             b.status,
-            COALESCE(bi.subtotal, b.total_price) AS line_total
+            bi.subtotal AS line_total
         FROM bookings b
-        LEFT JOIN booking_items bi ON bi.booking_id = b.id
+        INNER JOIN booking_items bi ON bi.booking_id = b.id
     ")->fetchAll();
 
     $suiteBookingSets = [];
@@ -627,17 +590,18 @@ function fetchPortalState(
 
     $suiteMap = [];
     foreach ($suites as &$s) {
-        $sc = (string) $s['suite_code'];
-        $s['id']                    = (int) $s['id'];
+        $sc      = (string) $s['suite_code'];
+        $suiteId = (int) $s['id'];
+        $s['id']                    = $suiteId;
         $s['nightly_rate']          = (float) $s['nightly_rate'];
         $s['max_guests']            = (int) $s['max_guests'];
         $s['is_active']             = (int) ($s['is_active'] ?? 1);
         $s['is_available']          = (int) ($s['is_available'] ?? 1);
+        $s['kicker']                = formatSuiteKicker((string) $s['kicker'], $s['nightly_rate']);
         $s['active_bookings_count'] = isset($suiteBookingSets[$sc]) ? count($suiteBookingSets[$sc]) : 0;
         $s['suite_revenue']         = round((float) ($suiteRevenueMap[$sc] ?? 0.0), 2);
-        $s['amenities_list']        = array_values(array_filter(array_map('trim', explode(',', (string) ($s['amenities'] ?? '')))));
-        $decodedGallery             = !empty($s['gallery_json']) ? json_decode((string) $s['gallery_json'], true) : [];
-        $s['gallery_list']          = is_array($decodedGallery) ? $decodedGallery : [];
+        $s['amenities_list']        = $amenitiesMap[$suiteId] ?? [];
+        $s['gallery_list']          = $imagesMap[$suiteId] ?? [];
 
         $s['linked_reservations_count'] = (int) $s['linked_reservations_count'];
         $s['is_staff_created']          = suiteWasStaffCreated($s, $creationAuditsBySuiteId[$s['id']] ?? []);
@@ -663,9 +627,9 @@ function fetchPortalState(
     $kpiRow = $kpiStmt->fetch() ?: [];
 
     $occupancyStmt = $pdo->prepare("
-        SELECT COUNT(DISTINCT COALESCE(bi.suite_code, b.suite_code))
+        SELECT COUNT(DISTINCT bi.suite_code)
         FROM bookings b
-        LEFT JOIN booking_items bi ON bi.booking_id = b.id
+        INNER JOIN booking_items bi ON bi.booking_id = b.id
         WHERE b.status = 'Checked-In'
            OR (b.status = 'Confirmed' AND b.check_in <= ? AND b.check_out > ?)
     ");
@@ -681,20 +645,18 @@ function fetchPortalState(
         SELECT
             b.id,
             b.booking_ref,
-            b.suite_code,
-            COALESCE(s.name, b.suite_code, 'Heritage Suite') AS suite_name,
-            b.guest_name,
-            b.guest_email,
-            b.guest_phone,
+            g.full_name AS guest_name,
+            g.email AS guest_email,
+            g.phone AS guest_phone,
             b.check_in,
             b.check_out,
-            COALESCE(b.total_guests, b.guests) AS guests,
-            COALESCE(b.total_nights, b.nights) AS nights,
+            b.total_guests AS guests,
+            b.total_nights AS nights,
             b.total_price,
             b.status,
             b.special_requests
         FROM bookings b
-        LEFT JOIN suites s ON s.suite_code = b.suite_code
+        INNER JOIN guests g ON g.id = b.guest_id
         WHERE b.check_in = ?
           AND b.status IN ('Confirmed', 'Pending', 'Checked-In')
         ORDER BY FIELD(b.status, 'Confirmed', 'Pending', 'Checked-In'), b.id DESC
@@ -707,20 +669,18 @@ function fetchPortalState(
         SELECT
             b.id,
             b.booking_ref,
-            b.suite_code,
-            COALESCE(s.name, b.suite_code, 'Heritage Suite') AS suite_name,
-            b.guest_name,
-            b.guest_email,
-            b.guest_phone,
+            g.full_name AS guest_name,
+            g.email AS guest_email,
+            g.phone AS guest_phone,
             b.check_in,
             b.check_out,
-            COALESCE(b.total_guests, b.guests) AS guests,
-            COALESCE(b.total_nights, b.nights) AS nights,
+            b.total_guests AS guests,
+            b.total_nights AS nights,
             b.total_price,
             b.status,
             b.special_requests
         FROM bookings b
-        LEFT JOIN suites s ON s.suite_code = b.suite_code
+        INNER JOIN guests g ON g.id = b.guest_id
         WHERE (b.check_out = ? AND b.status IN ('Checked-In', 'Confirmed', 'Checked-Out'))
            OR b.status = 'Checked-In'
         ORDER BY (b.check_out = ?) DESC, FIELD(b.status, 'Checked-In', 'Confirmed', 'Checked-Out'), b.check_out ASC
@@ -740,16 +700,15 @@ function fetchPortalState(
     }
 
     if ($suiteFilter !== '') {
-        $where[] = '(b.suite_code = :primary_suite_code OR EXISTS (
+        $where[] = 'EXISTS (
             SELECT 1 FROM booking_items bi_filter
             WHERE bi_filter.booking_id = b.id AND bi_filter.suite_code = :item_suite_code
-        ))';
-        $params[':primary_suite_code'] = $suiteFilter;
+        )';
         $params[':item_suite_code'] = $suiteFilter;
     }
 
     if ($search !== '') {
-        $where[]       = '(b.booking_ref LIKE :q1 OR b.guest_name LIKE :q2 OR b.guest_email LIKE :q3 OR b.guest_phone LIKE :q4 OR s.name LIKE :q5 OR b.suite_code LIKE :q6 OR EXISTS (
+        $where[]       = '(b.booking_ref LIKE :q1 OR g.full_name LIKE :q2 OR g.email LIKE :q3 OR g.phone LIKE :q4 OR EXISTS (
             SELECT 1 FROM booking_items bi2
             INNER JOIN suites s2 ON s2.suite_code = bi2.suite_code
             WHERE bi2.booking_id = b.id AND (s2.name LIKE :q7 OR bi2.suite_code LIKE :q8)
@@ -759,8 +718,6 @@ function fetchPortalState(
         $params[':q2'] = $like;
         $params[':q3'] = $like;
         $params[':q4'] = $like;
-        $params[':q5'] = $like;
-        $params[':q6'] = $like;
         $params[':q7'] = $like;
         $params[':q8'] = $like;
     }
@@ -769,11 +726,11 @@ function fetchPortalState(
 
     $sortColumns = [
         'booking_ref' => 'b.booking_ref',
-        'guest_name'  => 'b.guest_name',
-        'suite_name'  => 's.name',
+        'guest_name'  => 'g.full_name',
+        'suite_name'  => '(SELECT MIN(s_sort.name) FROM booking_items bi_sort INNER JOIN suites s_sort ON s_sort.suite_code = bi_sort.suite_code WHERE bi_sort.booking_id = b.id)',
         'check_in'    => 'b.check_in',
         'check_out'   => 'b.check_out',
-        'nights'      => 'COALESCE(b.total_nights, b.nights)',
+        'nights'      => 'b.total_nights',
         'total_price' => 'b.total_price',
         'status'      => 'b.status',
         'created_at'  => 'b.created_at',
@@ -785,23 +742,20 @@ function fetchPortalState(
         SELECT
             b.id,
             b.booking_ref,
-            b.suite_code,
-            COALESCE(s.name, b.suite_code, 'Heritage Suite') AS suite_name,
-            COALESCE(s.nightly_rate, 0) AS nightly_rate,
-            b.guest_name,
-            b.guest_email,
-            b.guest_phone,
+            g.full_name AS guest_name,
+            g.email AS guest_email,
+            g.phone AS guest_phone,
             b.check_in,
             b.check_out,
-            COALESCE(b.total_guests, b.guests) AS guests,
-            COALESCE(b.total_nights, b.nights) AS nights,
+            b.total_guests AS guests,
+            b.total_nights AS nights,
             b.total_price,
             b.status,
             b.special_requests,
             b.created_at,
             b.updated_at
         FROM bookings b
-        LEFT JOIN suites s ON s.suite_code = b.suite_code
+        INNER JOIN guests g ON g.id = b.guest_id
         {$whereSql}
         ORDER BY {$orderCol} {$orderDir}, b.id DESC
     ";
@@ -845,6 +799,7 @@ function fetchPortalState(
             $alloc = (int) $itRow['guests_allocated'];
             $maxG  = max(1, (int) ($itRow['max_guests'] ?? 4));
             [$extra, $fee] = bookingItemBedding($itRow, $nightsByBookingId[$bId]);
+            $itRow['suite_kicker']     = formatSuiteKicker((string) $itRow['suite_kicker'], (float) $itRow['nightly_rate']);
             $itRow['guests_allocated']  = $alloc;
             $itRow['max_guests']        = $maxG;
             $itRow['extra_guests']      = $extra;
@@ -859,33 +814,44 @@ function fetchPortalState(
     $todayDepartures = attachItemsToBookingRows($todayDepartures, $itemsByBookingId, $suiteMap);
     $bookings        = attachItemsToBookingRows($bookings, $itemsByBookingId, $suiteMap);
 
-    // 5. Guests Directory Aggregation
+    // 5. Guests Directory Aggregation (normalized via `guests` + `bookings` + `booking_items`)
     $guestsStmt = $pdo->query("
         SELECT
-            b.guest_email,
-            b.guest_name,
-            b.guest_phone,
-            b.stays_count,
-            b.total_spent,
-            b.total_nights,
-            b.check_in AS last_check_in,
-            b.suite_code AS preferred_suite_code,
-            COALESCE(s.name, b.suite_code) AS preferred_suite_name,
-            b.status AS latest_status
-        FROM (
-            SELECT
-                guest_email, guest_name, guest_phone, check_in, suite_code, status,
-                COUNT(*) OVER (PARTITION BY guest_email) AS stays_count,
-                SUM(CASE WHEN status != 'Cancelled' THEN total_price ELSE 0 END)
-                    OVER (PARTITION BY guest_email) AS total_spent,
-                SUM(CASE WHEN status != 'Cancelled' THEN COALESCE(total_nights, nights) ELSE 0 END)
-                    OVER (PARTITION BY guest_email) AS total_nights,
-                ROW_NUMBER() OVER (PARTITION BY guest_email ORDER BY check_in DESC, id DESC) AS stay_rank
-            FROM bookings
-        ) b
-        LEFT JOIN suites s ON s.suite_code = b.suite_code
-        WHERE b.stay_rank = 1
-        ORDER BY total_spent DESC, last_check_in DESC, b.guest_email ASC
+            g.email AS guest_email,
+            g.full_name AS guest_name,
+            g.phone AS guest_phone,
+            COUNT(b.id) AS stays_count,
+            COALESCE(SUM(CASE WHEN b.status != 'Cancelled' THEN b.total_price ELSE 0 END), 0) AS total_spent,
+            COALESCE(SUM(CASE WHEN b.status != 'Cancelled' THEN b.total_nights ELSE 0 END), 0) AS total_nights,
+            MAX(b.check_in) AS last_check_in,
+            (
+                SELECT bi_pref.suite_code
+                FROM bookings b_pref
+                INNER JOIN booking_items bi_pref ON bi_pref.booking_id = b_pref.id
+                WHERE b_pref.guest_id = g.id
+                ORDER BY b_pref.check_in DESC, b_pref.id DESC, bi_pref.id ASC
+                LIMIT 1
+            ) AS preferred_suite_code,
+            (
+                SELECT s_pref.name
+                FROM bookings b_pref
+                INNER JOIN booking_items bi_pref ON bi_pref.booking_id = b_pref.id
+                INNER JOIN suites s_pref ON s_pref.suite_code = bi_pref.suite_code
+                WHERE b_pref.guest_id = g.id
+                ORDER BY b_pref.check_in DESC, b_pref.id DESC, bi_pref.id ASC
+                LIMIT 1
+            ) AS preferred_suite_name,
+            (
+                SELECT b_stat.status
+                FROM bookings b_stat
+                WHERE b_stat.guest_id = g.id
+                ORDER BY b_stat.check_in DESC, b_stat.id DESC
+                LIMIT 1
+            ) AS latest_status
+        FROM guests g
+        INNER JOIN bookings b ON b.guest_id = g.id
+        GROUP BY g.id, g.email, g.full_name, g.phone
+        ORDER BY total_spent DESC, last_check_in DESC, g.email ASC
     ");
     $guests = $guestsStmt->fetchAll();
 
@@ -1069,27 +1035,23 @@ try {
 
         $pdo->beginTransaction();
         $locked = lockAndPriceAdminSuitesInTransaction($pdo, $parsed, 0, !$allowMaint);
+        $guestId = upsertGuest($pdo, $parsed['guest_name'], $parsed['guest_email'], $parsed['guest_phone']);
 
         $insertStmt = $pdo->prepare(
             'INSERT INTO bookings
-                (booking_ref, suite_code, guest_name, guest_email, guest_phone, check_in, check_out, check_in_time, check_out_time, total_nights, total_guests, guests, nights, total_price, status, special_requests)
+                (booking_ref, guest_id, check_in, check_out, check_in_time, check_out_time, total_nights, total_guests, total_price, status, special_requests)
              VALUES
-                (:booking_ref, :suite_code, :guest_name, :guest_email, :guest_phone, :check_in, :check_out, :check_in_time, :check_out_time, :total_nights, :total_guests, :guests, :nights, :total_price, :status, :special_requests)'
+                (:booking_ref, :guest_id, :check_in, :check_out, :check_in_time, :check_out_time, :total_nights, :total_guests, :total_price, :status, :special_requests)'
         );
         $insertStmt->execute([
             ':booking_ref'      => $bookingRef,
-            ':suite_code'       => $locked['primary_suite_code'],
-            ':guest_name'       => $parsed['guest_name'],
-            ':guest_email'      => $parsed['guest_email'],
-            ':guest_phone'      => $parsed['guest_phone'],
+            ':guest_id'         => $guestId,
             ':check_in'         => $parsed['check_in'],
             ':check_out'        => $parsed['check_out'],
             ':check_in_time'    => '03:00 PM',
             ':check_out_time'   => '11:00 AM',
             ':total_nights'     => $parsed['nights'],
             ':total_guests'     => $locked['total_guests'],
-            ':guests'           => $locked['total_guests'],
-            ':nights'           => $parsed['nights'],
             ':total_price'      => $locked['total_price'],
             ':status'           => $parsed['status'],
             ':special_requests' => $parsed['special_requests'],
@@ -1132,7 +1094,9 @@ try {
                 $parsed['nights'],
                 $locked['total_guests'],
                 $locked['total_price']
-            )
+            ),
+            $newBookingId,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1154,10 +1118,10 @@ try {
         $locked = lockAndPriceAdminSuitesInTransaction($pdo, $parsed, $bookingId, false);
 
         $existingStmt = $pdo->prepare(
-            'SELECT b.booking_ref, b.guest_name, b.guest_phone, b.check_in, b.check_out,
-                    b.total_guests, b.guests, b.status, b.total_price,
-                    COALESCE((SELECT s.name FROM suites s WHERE s.suite_code = b.suite_code), b.suite_code) AS suite_name
+            'SELECT b.booking_ref, g.full_name AS guest_name, g.phone AS guest_phone, b.check_in, b.check_out,
+                    b.total_guests, b.status, b.total_price
              FROM bookings b
+             INNER JOIN guests g ON g.id = b.guest_id
              WHERE b.id = :id
              FOR UPDATE'
         );
@@ -1180,7 +1144,7 @@ try {
         $existingItems = $existingItemsStmt->fetchAll();
         $oldSuiteLabel = count($existingItems) > 0
             ? implode(' + ', array_map(static fn(array $r): string => sprintf('%s [%dg]', $r['suite_name'] ?? $r['suite_code'], (int) $r['guests_allocated']), $existingItems))
-            : (string) $existing['suite_name'];
+            : 'Heritage Suite';
 
         $newSuiteLabel = implode(' + ', array_map(
             static fn(array $i): string => sprintf('%s [%dg]', $i['suite_name'], $i['guests_allocated']),
@@ -1200,8 +1164,8 @@ try {
         if ($existing['check_in'] !== $parsed['check_in'] || $existing['check_out'] !== $parsed['check_out']) {
             $changes[] = sprintf('dates %s..%s -> %s..%s', $existing['check_in'], $existing['check_out'], $parsed['check_in'], $parsed['check_out']);
         }
-        if ((int) ($existing['total_guests'] ?? $existing['guests']) !== $locked['total_guests']) {
-            $changes[] = sprintf('guests %d -> %d', (int) ($existing['total_guests'] ?? $existing['guests']), $locked['total_guests']);
+        if ((int) $existing['total_guests'] !== $locked['total_guests']) {
+            $changes[] = sprintf('guests %d -> %d', (int) $existing['total_guests'], $locked['total_guests']);
         }
         if ($existing['status'] !== $parsed['status']) {
             $changes[] = sprintf('status %s -> %s', $existing['status'], $parsed['status']);
@@ -1211,34 +1175,26 @@ try {
         }
         $changeSummary = count($changes) > 0 ? implode(', ', $changes) : 'Updated special requests / metadata';
 
+        $guestId = upsertGuest($pdo, $parsed['guest_name'], $parsed['guest_email'], $parsed['guest_phone']);
+
         $updateStmt = $pdo->prepare(
             'UPDATE bookings
-             SET suite_code       = :suite_code,
-                 guest_name       = :guest_name,
-                 guest_email      = :guest_email,
-                 guest_phone      = :guest_phone,
+             SET guest_id         = :guest_id,
                  check_in         = :check_in,
                  check_out        = :check_out,
                  total_nights     = :total_nights,
                  total_guests     = :total_guests,
-                 guests           = :guests,
-                 nights           = :nights,
                  total_price      = :total_price,
                  status           = :status,
                  special_requests = :special_requests
              WHERE id = :id'
         );
         $updateStmt->execute([
-            ':suite_code'       => $locked['primary_suite_code'],
-            ':guest_name'       => $parsed['guest_name'],
-            ':guest_email'      => $parsed['guest_email'],
-            ':guest_phone'      => $parsed['guest_phone'],
+            ':guest_id'         => $guestId,
             ':check_in'         => $parsed['check_in'],
             ':check_out'        => $parsed['check_out'],
             ':total_nights'     => $parsed['nights'],
             ':total_guests'     => $locked['total_guests'],
-            ':guests'           => $locked['total_guests'],
-            ':nights'           => $parsed['nights'],
             ':total_price'      => $locked['total_price'],
             ':status'           => $parsed['status'],
             ':special_requests' => $parsed['special_requests'],
@@ -1268,7 +1224,9 @@ try {
             $pdo,
             (string) $existing['booking_ref'],
             'Reservation Edited',
-            sprintf('Modified reservation for %s: %s.', $parsed['guest_name'], $changeSummary)
+            sprintf('Modified reservation for %s: %s.', $parsed['guest_name'], $changeSummary),
+            $bookingId,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1288,7 +1246,7 @@ try {
         }
 
         $pdo->beginTransaction();
-        $rowSql = 'SELECT booking_ref, guest_name, status, suite_code, check_in, check_out FROM bookings WHERE id = :id';
+        $rowSql = 'SELECT b.booking_ref, g.full_name AS guest_name, b.status, b.check_in, b.check_out FROM bookings b INNER JOIN guests g ON g.id = b.guest_id WHERE b.id = :id';
         $holdsInventory = statusHoldsInventory($newStatus);
         if ($holdsInventory) {
             $snapshotStmt = $pdo->prepare($rowSql);
@@ -1298,7 +1256,7 @@ try {
                 $pdo->rollBack();
                 respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
             }
-            $suiteCodes = loadAdminBookingSuiteCodes($pdo, $bookingId, (string) $snapshot['suite_code']);
+            $suiteCodes = loadAdminBookingSuiteCodes($pdo, $bookingId);
             lockAdminSuitesInTransaction($pdo, $suiteCodes);
         }
 
@@ -1313,7 +1271,7 @@ try {
 
         $oldStatus = (string) $booking['status'];
         if ($holdsInventory) {
-            $currentCodes = loadAdminBookingSuiteCodes($pdo, $bookingId, (string) $booking['suite_code'], true);
+            $currentCodes = loadAdminBookingSuiteCodes($pdo, $bookingId, '', true);
             if ($currentCodes !== $suiteCodes) {
                 $pdo->rollBack();
                 respondJson(409, ['ok' => false, 'error' => 'The assigned suites changed. Refresh the reservation and try again.']);
@@ -1329,9 +1287,10 @@ try {
             ':id'     => $bookingId,
         ]);
 
-        $suiteNameStmt = $pdo->prepare('SELECT name FROM suites WHERE suite_code = :code');
-        $suiteNameStmt->execute([':code' => $booking['suite_code']]);
-        $suiteName = $suiteNameStmt->fetchColumn() ?: $booking['suite_code'];
+        $suiteNamesStmt = $pdo->prepare('SELECT s.name FROM booking_items bi INNER JOIN suites s ON s.suite_code = bi.suite_code WHERE bi.booking_id = :id ORDER BY bi.id ASC');
+        $suiteNamesStmt->execute([':id' => $bookingId]);
+        $suiteNamesList = $suiteNamesStmt->fetchAll(PDO::FETCH_COLUMN);
+        $suiteName = count($suiteNamesList) > 0 ? implode(' + ', $suiteNamesList) : 'Heritage Suite';
         insertAuditLog(
             $pdo,
             (string) $booking['booking_ref'],
@@ -1342,7 +1301,9 @@ try {
                 $newStatus,
                 $booking['guest_name'],
                 $suiteName
-            )
+            ),
+            $bookingId,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1359,7 +1320,7 @@ try {
         }
 
         $pdo->beginTransaction();
-        $rowStmt = $pdo->prepare('SELECT id, booking_ref, guest_name, total_price FROM bookings WHERE id = :id FOR UPDATE');
+        $rowStmt = $pdo->prepare('SELECT b.id, b.booking_ref, g.full_name AS guest_name, b.total_price FROM bookings b INNER JOIN guests g ON g.id = b.guest_id WHERE b.id = :id FOR UPDATE');
         $rowStmt->execute([':id' => $bookingId]);
         $booking = $rowStmt->fetch();
 
@@ -1375,7 +1336,9 @@ try {
             $pdo,
             (string) $booking['booking_ref'],
             'Reservation Deleted',
-            sprintf('Permanently removed booking %s for %s (€%.2f).', $booking['booking_ref'], $booking['guest_name'], (float) $booking['total_price'])
+            sprintf('Permanently removed booking %s for %s (€%.2f).', $booking['booking_ref'], $booking['guest_name'], (float) $booking['total_price']),
+            null,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1446,27 +1409,22 @@ try {
             respondJson(409, ['ok' => false, 'error' => "Suite code \"{$suiteCode}\" is reserved for the original suite."]);
         }
 
-        $kicker      = sprintf('%s · €%d/nt', $wing, (int) round($nightlyRate));
-        $galleryJson = json_encode([$photoUrl], JSON_UNESCAPED_SLASHES);
-
         $pdo->beginTransaction();
         $insSuite = $pdo->prepare(
             'INSERT INTO suites
-                (suite_code, kicker, name, description, nightly_rate, pin_icon_url, max_guests, amenities, gallery_json, is_active, is_available)
+                (suite_code, kicker, name, description, nightly_rate, pin_icon_url, max_guests, is_active, is_available)
              VALUES
-                (:suite_code, :kicker, :name, :description, :nightly_rate, :pin_icon_url, :max_guests, :amenities, :gallery_json, 1, :is_available)'
+                (:suite_code, :kicker, :name, :description, :nightly_rate, :pin_icon_url, :max_guests, 1, :is_available)'
         );
         try {
             $insSuite->execute([
                 ':suite_code'   => $suiteCode,
-                ':kicker'       => $kicker,
+                ':kicker'       => $wing,
                 ':name'         => $name,
                 ':description'  => $description,
                 ':nightly_rate' => $nightlyRate,
                 ':pin_icon_url' => $pinIconUrl,
                 ':max_guests'   => $maxGuests,
-                ':amenities'    => $amenities,
-                ':gallery_json' => $galleryJson,
                 ':is_available' => $isAvailable,
             ]);
         } catch (PDOException $e) {
@@ -1477,6 +1435,17 @@ try {
             respondJson(409, ['ok' => false, 'error' => "A suite with code \"{$suiteCode}\" already exists."]);
         }
         $suiteId = (int) $pdo->lastInsertId();
+
+        $amenityItems = array_values(array_filter(array_map('trim', explode(',', $amenities))));
+        if (count($amenityItems) > 0) {
+            $insAmenity = $pdo->prepare('INSERT IGNORE INTO suite_amenities (suite_id, amenity, sort_order) VALUES (?, ?, ?)');
+            foreach ($amenityItems as $idx => $item) {
+                $insAmenity->execute([$suiteId, mb_substr($item, 0, 120), $idx + 1]);
+            }
+        }
+        if ($photoUrl !== '') {
+            $pdo->prepare('INSERT INTO suite_images (suite_id, image_url, sort_order) VALUES (?, ?, 1)')->execute([$suiteId, mb_substr($photoUrl, 0, 500)]);
+        }
 
         // The insert holds the unique suite code lock. Read any committed deletion before publishing a replacement.
         $retiredStmt = $pdo->prepare("SELECT 1 FROM booking_logs WHERE booking_ref = :code AND action = 'Suite Deleted' LIMIT 1");
@@ -1494,7 +1463,9 @@ try {
             $pdo,
             strtoupper($suiteCode),
             'Suite Created',
-            sprintf('Added suite %s (%s) at €%.2f/nt, Max %d guests. Suite ID %d.', $name, $suiteCode, $nightlyRate, $maxGuests, $suiteId)
+            sprintf('Added suite %s (%s) at €%.2f/nt, Max %d guests. Suite ID %d.', $name, $suiteCode, $nightlyRate, $maxGuests, $suiteId),
+            null,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1587,7 +1558,9 @@ try {
                 $suiteId,
                 $admin['full_name'],
                 $admin['username']
-            )
+            ),
+            null,
+            (int) $admin['id']
         );
         $pdo->commit();
 
@@ -1634,25 +1607,17 @@ try {
 
         $newRate   = $nightlyRate ?? (float) $suite['nightly_rate'];
         $newAvail  = (int) ($isAvailable ?? $suite['is_available']);
-        $newKicker = (string) $suite['kicker'];
-
-        if ($nightlyRate !== null) {
-            $wingLabel = trim(explode('·', $newKicker, 2)[0]);
-            $newKicker = sprintf('%s · €%d/nt', $wingLabel, (int) round($newRate));
-        }
 
         $updSuite = $pdo->prepare(
             'UPDATE suites
              SET nightly_rate = :rate,
-                 kicker       = :kicker,
                  is_available = :avail
              WHERE suite_code = :code'
         );
         $updSuite->execute([
-            ':rate'   => $newRate,
-            ':kicker' => $newKicker,
-            ':avail'  => $newAvail,
-            ':code'   => $suiteCode,
+            ':rate'  => $newRate,
+            ':avail' => $newAvail,
+            ':code'  => $suiteCode,
         ]);
 
         $logChanges = [];
@@ -1670,7 +1635,9 @@ try {
             $pdo,
             strtoupper($suiteCode),
             'Suite Rate / Status',
-            $logDetails
+            $logDetails,
+            null,
+            (int) $admin['id']
         );
         $pdo->commit();
 
