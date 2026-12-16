@@ -13,6 +13,7 @@ Thumbs.db
 /skills-lock.json
 /.harness/
 /.agent_worktrees/
+/.archify/
 
 # Operating System Files
 .DS_Store?
