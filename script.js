@@ -5,6 +5,7 @@
   const suiteScene = document.getElementById("suites");
   const bazaarScene = document.querySelector(".story-panel-bazaar");
   const storyLinks = [...document.querySelectorAll(".site-nav a[data-scroll-to]")];
+  const chapterBtns = [...document.querySelectorAll(".nv-chapter-btn[data-chapter]")];
   const sceneStops = storyLinks.map((link) => Number(link.dataset.scrollTo));
   const suiteCards = suiteScene.querySelector(".suites-hover-container");
   const suiteGalleryTitle = document.getElementById("suite-gallery-title");
@@ -43,8 +44,10 @@
   }
 
   function scrollToScene(index, animate = false) {
+    const actPositions = [0, storyLength * 0.42, storyLength * 0.94];
+    const targetTop = index === 3 ? suitesStart : storyStart + (actPositions[index] ?? 0);
     window.scrollTo({
-      top: index === 3 ? suitesStart : storyStart + clamp(sceneStops[index], 0, storyLength),
+      top: targetTop,
       behavior: animate && !reduceMotion.matches ? "smooth" : "instant",
     });
   }
@@ -74,9 +77,9 @@
       smoothScroll = targetScroll;
       initialized = true;
     } else {
-      smoothScroll = lerp(smoothScroll, targetScroll, 1 - 0.86 ** frameRatio);
+      smoothScroll = lerp(smoothScroll, targetScroll, 1 - 0.72 ** frameRatio);
     }
-    if (Math.abs(smoothScroll - targetScroll) < 0.08) {
+    if (Math.abs(smoothScroll - targetScroll) < 0.2) {
       smoothScroll = targetScroll;
     }
 
@@ -87,140 +90,82 @@
     const effMouseY = reduceMotion.matches ? 0 : mouseY;
 
     const suitesVisible = window.scrollY >= suitesStart - window.innerHeight * 0.35;
-    const scene = suitesVisible ? 3 : smoothScroll < 730 ? 0 : smoothScroll < 1950 ? 1 : 2;
-    const pose = reduceMotion.matches ? sceneStops[scene] : smoothScroll;
+    const progress = storyLength > 0 ? clamp(smoothScroll / storyLength) : 0;
+    const scene = suitesVisible ? 3 : progress < 0.25 ? 0 : progress < 0.72 ? 1 : 2;
+    const poseProgress = reduceMotion.matches ? 1 : progress;
+
     if (scene !== activeScene) {
       activeScene = scene;
       storyLinks.forEach((link, index) => {
         if (index === scene) link.setAttribute("aria-current", "location");
         else link.removeAttribute("aria-current");
       });
+      chapterBtns.forEach((btn) => {
+        const idx = Number(btn.dataset.chapter);
+        btn.classList.toggle("is-active", idx === Math.min(scene, 2));
+      });
     }
-    const frame2 = segmentInOut(pose, 560, 900, 1300, 1620);
-    const frame3 = segmentInOut(pose, 1760, 2140, 2540, 2790);
-    const progress = clamp(pose / 2700);
-    const introExit = smoothstep(90, 650, pose);
-    const blurActive = clamp(frame2.active + frame3.active);
-    const frame2Opacity = frame2.active * (1 - frame3.enter);
-    const splitDrift = Math.pow(frame2.enter, 1.5);
-    const panel2Opacity = frame2.active * (1 - frame2.exit);
-    const panel3Opacity = frame3.active;
-    const backScale =
-      0.76 + progress * 0.2 + frame2.enter * 0.18 + frame3.enter * 0.16;
-    const sharedHeroY = progress * -74;
-    const sharedHeroScale = progress * 0.23;
 
-    root.style.setProperty("--mx", effMouseX.toFixed(4));
-    root.style.setProperty("--my", effMouseY.toFixed(4));
+    // Pure 60fps GPU-composited Noche Viva 4-stage choreography (zero video decoding)
+    const shutterOpen = smoothstep(0.02, 0.38, poseProgress);
+    const shutterOpacity = 1 - smoothstep(0.32, 0.42, poseProgress);
 
-    root.style.setProperty("--back-opacity", (1 - frame2.active * 0.06).toFixed(4));
-    root.style.setProperty("--back-x", `${(effMouseX * -12).toFixed(2)}px`);
-    root.style.setProperty("--back-y", `${(effMouseY * -4).toFixed(2)}px`);
-    root.style.setProperty("--back-scale", backScale.toFixed(4));
-    root.style.setProperty("--four-y", `${(10 + progress * 10).toFixed(3)}vh`);
-    root.style.setProperty("--four-scale", (0.78 + progress * 0.16).toFixed(4));
-    root.style.setProperty("--bazaar-y", `${(20 - progress * 8).toFixed(3)}vh`);
-    root.style.setProperty("--blur-px", `${(blurActive * 14).toFixed(2)}px`);
-    root.style.setProperty("--back-brightness", (1 - blurActive * 0.255).toFixed(4));
-    root.style.setProperty("--bazaar-blur-px", `${(frame2.active * 14).toFixed(2)}px`);
-    root.style.setProperty(
-      "--bazaar-brightness",
-      (1 - frame2.active * 0.255 - frame3.active * 0.06).toFixed(4)
-    );
-    root.style.setProperty(
-      "--bazaar-saturation",
-      (1 + frame3.active * 0.18).toFixed(4)
-    );
-    root.style.setProperty("--shade-opacity", "1");
-    root.style.setProperty("--shade-z", frame2.active > 0.02 ? "2" : "0");
-    root.style.setProperty("--shade-top-alpha", (blurActive * 0.465).toFixed(4));
-    root.style.setProperty("--shade-mid-alpha", (blurActive * 0.42).toFixed(4));
-    root.style.setProperty("--shade-bottom-alpha", (blurActive * 0.51).toFixed(4));
+    // Subtle dolly push through Old Havana street (1.07 -> 1.00 during shutter open, then 1.00 -> 1.05 into neon night)
+    const streetSettle = smoothstep(0.05, 0.42, poseProgress);
+    const streetNightPush = smoothstep(0.45, 0.92, poseProgress);
+    const streetScale = 1.07 - streetSettle * 0.07 + streetNightPush * 0.05;
+    const streetY = -streetNightPush * 12;
 
-    root.style.setProperty("--title-y", `${(introExit * -210).toFixed(2)}px`);
-    root.style.setProperty("--title-scale", (1 - introExit * 0.08).toFixed(4));
-    root.style.setProperty("--title-opacity", (1 - introExit).toFixed(4));
+    // Pixel-aligned sunlit street -> glowing neon midnight crossfade + neon bloom
+    const nightOpacity = smoothstep(0.42, 0.74, poseProgress);
+    const bloomOpacity = smoothstep(0.56, 0.88, poseProgress) * 0.88;
 
-    root.style.setProperty(
-      "--bridge-x",
-      `calc(-50% + ${(effMouseX * 18).toFixed(2)}px)`
-    );
-    root.style.setProperty(
-      "--bridge-y",
-      `${(effMouseY * 8 + sharedHeroY - frame2.exit * 760).toFixed(2)}px`
-    );
-    root.style.setProperty(
-      "--bridge-bottom",
-      `${(5 - frame2.enter * 13).toFixed(3)}vh`
-    );
-    root.style.setProperty(
-      "--bridge-width",
-      `${(67.2 + frame2.enter * 37.8).toFixed(3)}vw`
-    );
-    root.style.setProperty(
-      "--bridge-scale",
-      (1.02 + sharedHeroScale + frame2.exit * 0.46).toFixed(4)
-    );
+    // Weathered stone balustrade + NOCHE VIVA rises cleanly from bottom edge
+    const ledgeRise = smoothstep(0.62, 0.88, poseProgress);
+    const ledgeY = (1 - ledgeRise) * 104;
 
-    root.style.setProperty(
-      "--split-left-x",
-      `calc(-50% + ${(-splitDrift * 46).toFixed(3)}vw + ${(effMouseX * 22).toFixed(2)}px)`
-    );
-    root.style.setProperty(
-      "--split-left-y",
-      `${(effMouseY * 10 + sharedHeroY - splitDrift * 180).toFixed(2)}px`
-    );
-    root.style.setProperty(
-      "--split-left-scale",
-      (1 + sharedHeroScale + frame2.enter * 0.74).toFixed(4)
-    );
-    root.style.setProperty(
-      "--split-right-x",
-      `calc(-50% + ${(splitDrift * 46).toFixed(3)}vw + ${(effMouseX * 22).toFixed(2)}px)`
-    );
-    root.style.setProperty(
-      "--split-right-y",
-      `${(effMouseY * 10 + sharedHeroY - splitDrift * 180).toFixed(2)}px`
-    );
-    root.style.setProperty(
-      "--split-right-scale",
-      (1 + sharedHeroScale + frame2.enter * 0.74).toFixed(4)
-    );
+    // Act 1 opening margins fade out cleanly as shutters part (0% -> 18%)
+    const openingExit = smoothstep(0.02, 0.18, poseProgress);
+    const titleOpacity = reduceMotion.matches ? 0 : 1 - openingExit;
+    const titleY = openingExit * -24;
 
-    root.style.setProperty("--frame2-opacity", frame2Opacity.toFixed(4));
-    root.style.setProperty(
-      "--frame2-x",
-      `calc(-50% + ${(effMouseX * 10).toFixed(2)}px)`
-    );
-    root.style.setProperty(
-      "--frame2-y",
-      `calc(-50% + ${(effMouseY * 8 - frame2.exit * 150).toFixed(2)}px)`
-    );
-    root.style.setProperty(
-      "--frame2-scale",
-      (1.06 + frame2.enter * 0.08 + frame2.exit * 0.08).toFixed(4)
-    );
+    // Act 2 Malecón centered daylight copy (25% -> 64%)
+    const act2 = segmentInOut(poseProgress, 0.25, 0.36, 0.52, 0.64);
+    const panel2Opacity = reduceMotion.matches ? 0 : act2.active;
+    const panel2Y = (1 - act2.enter) * 16 - act2.exit * 12;
 
-    root.style.setProperty("--intro-copy-y", `${(introExit * 90).toFixed(2)}px`);
-    root.style.setProperty("--intro-copy-opacity", (1 - introExit).toFixed(4));
-    root.style.setProperty("--panel2-opacity", panel2Opacity.toFixed(4));
-    root.style.setProperty(
-      "--panel2-y",
-      `calc(-50% + ${(-frame2.exit * 86 + (1 - frame2.enter) * 58).toFixed(2)}px)`
-    );
-    root.style.setProperty("--panel3-opacity", panel3Opacity.toFixed(4));
-    root.style.setProperty(
-      "--panel3-y",
-      `calc(-50% + ${(-frame3.exit * 86 + (1 - frame3.enter) * 58).toFixed(2)}px)`
-    );
+    // Act 3 La Vieja centered night copy + ledge CTA reveal (70% -> 86%)
+    const panel3Opacity = reduceMotion.matches ? 1 : smoothstep(0.70, 0.86, poseProgress);
+    const panel3Y = (1 - panel3Opacity) * 18;
 
-    setSceneInteractive(bazaarScene, panel3Opacity >= 0.6, storyLinks[2]);
+    section.style.setProperty("--mx", effMouseX.toFixed(4));
+    section.style.setProperty("--my", effMouseY.toFixed(4));
+    section.style.setProperty("--nv-progress", Math.max(0.06, poseProgress).toFixed(4));
+
+    section.style.setProperty("--nv-shutter-open", shutterOpen.toFixed(4));
+    section.style.setProperty("--nv-shutter-opacity", shutterOpacity.toFixed(4));
+    section.style.setProperty("--nv-street-scale", streetScale.toFixed(4));
+    section.style.setProperty("--nv-street-y", `${streetY.toFixed(2)}px`);
+    section.style.setProperty("--nv-night-opacity", nightOpacity.toFixed(4));
+    section.style.setProperty("--nv-bloom-opacity", bloomOpacity.toFixed(4));
+    section.style.setProperty("--nv-ledge-y", `${ledgeY.toFixed(2)}%`);
+
+    section.style.setProperty("--title-y", `${titleY.toFixed(2)}px`);
+    section.style.setProperty("--title-opacity", titleOpacity.toFixed(4));
+
+    section.style.setProperty("--panel2-opacity", panel2Opacity.toFixed(4));
+    section.style.setProperty("--panel2-y", `${panel2Y.toFixed(2)}px`);
+
+    section.style.setProperty("--panel3-opacity", panel3Opacity.toFixed(4));
+    section.style.setProperty("--panel3-y", `${panel3Y.toFixed(2)}px`);
+
+    setSceneInteractive(bazaarScene, panel3Opacity >= 0.55, storyLinks[2]);
 
     if (
-      Math.abs(smoothScroll - targetScroll) > 0.08 ||
-      (!reduceMotion.matches && (
-        Math.abs(mouseX - targetMouseX) > 0.001 ||
-        Math.abs(mouseY - targetMouseY) > 0.001
+      Math.abs(smoothScroll - targetScroll) > 0.2 ||
+      (!reduceMotion.matches && !suitesVisible && (
+        Math.abs(mouseX - targetMouseX) > 0.004 ||
+        Math.abs(mouseY - targetMouseY) > 0.004
       ))
     ) {
       requestTick();
@@ -323,89 +268,89 @@
 
   const SUITE_INFO = {
     __proto__: null,
-    "stari-most": {
-      name: "Stari Most Suite",
-      kicker: "Bridge View · €240/nt",
+    "malecon-terrace": {
+      name: "Malecón Terrace Suite",
+      kicker: "Oceanfront Wing · €240/nt",
       rate: 240,
       max_guests: 4,
       capacity: "Max 4 Guests",
-      dimensions: "68 m² Riverfront Loggia",
-      photo: "assets/suites/stari_most_suite.jpg",
-      desc: "Private stone terrace overlooking the Neretva arch with artisan breakfast included.",
+      dimensions: "68 m² Seafront Balcony",
+      photo: "assets/suites/malecon_terrace.jpg",
+      desc: "Private colonial balcony overlooking the moonlit Malecón seawall with morning cortado service.",
       pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png",
       perks: [
-        "68 m² Riverfront Loggia",
-        "Direct Stari Most Arch View",
-        "Artisan Bosnian Breakfast",
-        "Private Hammam Steam Bath"
+        "68 m² Seafront Balcony",
+        "Direct Malecón Horizon View",
+        "Artisan Cuban Breakfast",
+        "Private Rainfall Plunge Bath"
       ]
     },
-    "kujundziluk": {
-      name: "Kujundziluk Loft",
-      kicker: "Bazaar Wing · €185/nt",
+    "habana-vieja": {
+      name: "Habana Vieja Loft",
+      kicker: "Old Quarter · €185/nt",
       rate: 185,
       max_guests: 3,
       capacity: "Max 3 Guests",
-      dimensions: "54 m² Timber Duplex",
-      photo: "assets/suites/kujundziluk_loft.jpg",
-      desc: "Artisanal timber loft perched directly above the historic copper bazaar lane.",
+      dimensions: "54 m² Mahogany Loft",
+      photo: "assets/suites/habana_vieja_loft.jpg",
+      desc: "Mahogany-beamed colonial loft above lantern-lit cobblestones and live son cubana clubs.",
       pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png",
       perks: [
-        "54 m² Timber Duplex",
-        "Old Bazaar Cobblestone View",
-        "Handcrafted Copper Coffee Bar",
-        "Soundproofed Heritage Shutters"
+        "54 m² Mahogany Loft",
+        "Lantern Street Balcony",
+        "Curated Cuban Rum Cabinet",
+        "Acoustic Cedar Louvers"
       ]
     },
-    "koski-suite": {
-      name: "Koski Panorama Suite",
-      kicker: "Penthouse · €310/nt",
+    "capitolio-penthouse": {
+      name: "Capitolio Rooftop Penthouse",
+      kicker: "Skyline Wing · €310/nt",
       rate: 310,
       max_guests: 4,
       capacity: "Max 4 Guests",
       dimensions: "86 m² Rooftop Sanctuary",
-      photo: "assets/suites/koski_suite.jpg",
-      desc: "Top-floor sanctuary with panoramic minaret and emerald river vistas.",
+      photo: "assets/suites/capitolio_penthouse.jpg",
+      desc: "Top-floor candlelit sanctuary with arched stone loggia framing the glowing Havana skyline.",
       pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230448_825949c9-ccdb-4857-b4a6-e349eccc9010.png",
       perks: [
         "86 m² Rooftop Sanctuary",
-        "360° Emerald Neretva Panorama",
-        "Private Minaret Viewing Deck",
-        "Dedicated Heritage Concierge"
+        "360° Old Havana Night Skyline",
+        "Private Sunset & Rum Deck",
+        "Dedicated Night Concierge"
       ]
     },
-    "kajtaz-villa": {
-      name: "Kajtaz Courtyard",
-      kicker: "Ottoman Villa · €275/nt",
+    "prado-courtyard": {
+      name: "Paseo del Prado Courtyard",
+      kicker: "Colonial Villa · €275/nt",
       rate: 275,
       max_guests: 6,
       capacity: "Max 6 Guests",
-      dimensions: "115 m² Walled Estate",
-      photo: "assets/suites/kajtaz_villa.jpg",
-      desc: "Preserved 16th-century residence with walled courtyard garden & plunge fountain.",
+      dimensions: "115 m² Walled Courtyard",
+      photo: "assets/suites/prado_courtyard.jpg",
+      desc: "Restored 18th-century residence with palm-shaded courtyard, twilight plunge pool, and lounge.",
       pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png",
       perks: [
-        "115 m² Walled Estate",
-        "Secluded Stone Fountain Garden",
-        "Authentic Ottoman Divan Salon",
-        "Private Family Dining Loggia"
+        "115 m² Walled Courtyard",
+        "Candlelit Palm Plunge Pool",
+        "Restored Colonial Parlor",
+        "Private Patio Dining Table"
       ]
     },
-    "neretva-studio": {
-      name: "Neretva Cliff Studio",
-      kicker: "Riverfront · €150/nt",
+    "vedado-studio": {
+      name: "Vedado Velvet Studio",
+      kicker: "Art Deco Wing · €150/nt",
       rate: 150,
       max_guests: 2,
       capacity: "Max 2 Guests",
-      dimensions: "42 m² Cliffside Studio",
-      photo: "assets/suites/neretva_studio.jpg",
-      desc: "Quiet cliffside studio cantilevered directly above the emerald river bend.",
+      dimensions: "42 m² Art Deco Studio",
+      photo: "assets/suites/vedado_studio.jpg",
+      desc: "Intimate 1950s Art Deco studio with crimson velvet seating, brass lamps, and evening terrace.",
       pin: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png",
       perks: [
-        "42 m² Cliffside Studio",
-        "Cantilevered River Balcony",
-        "Direct Emerald Water Steps",
-        "Artisan Pomegranate & Wine Tray"
+        "42 m² Art Deco Studio",
+        "Curated Cuban Jazz Vinyl Set",
+        "Brass-Louvered Night Terrace",
+        "Artisan Espresso & Rum Tray"
       ]
     }
   };
@@ -429,8 +374,8 @@
   let catalogLoaded = false;
 
   // Multi-Suite Booking Tray state
-  let selectedTray = [{ suite_code: "stari-most", guests_allocated: 2 }];
-  let focusedSuiteCode = "stari-most";
+  let selectedTray = [{ suite_code: "malecon-terrace", guests_allocated: 2 }];
+  let focusedSuiteCode = "malecon-terrace";
   const removedDraftSuiteNames = new Set();
 
   // Occupancy Calendar state
@@ -460,7 +405,7 @@
     } catch {
       // Fall back to a bundled suite image.
     }
-    return "assets/suites/stari_most_suite.jpg";
+    return "assets/suites/malecon_terrace.jpg";
   }
 
   function getBookingSession() {
@@ -794,7 +739,7 @@
     const inVal = checkInInput ? checkInInput.value : "";
     const outVal = checkOutInput ? checkOutInput.value : "";
 
-    const activeSuite = SUITE_INFO[focusedSuiteCode] || SUITE_INFO["stari-most"];
+    const activeSuite = SUITE_INFO[focusedSuiteCode] || SUITE_INFO["malecon-terrace"];
     const calFocusNameEl = document.getElementById("cal-focused-suite-name");
     if (calFocusNameEl) {
       if (selectedTray.length > 1) {
@@ -963,18 +908,12 @@
     }
     const code = focusedItem.suite_code;
     const info = SUITE_INFO[code];
-    const activeSwitch = suitePreviewContainer.contains(active) ? active.dataset.previewSuite : "";
     const activeAmenities = suitePreviewContainer.contains(active) && active.matches(".preview-amenities summary");
     const activeTitle = suitePreviewContainer.contains(active) && active.matches(".preview-title");
     const oldCard = suitePreviewContainer.querySelector(".suite-preview-card");
     const amenitiesOpen = oldCard?.dataset.suiteCode === code && Boolean(oldCard.querySelector(".preview-amenities[open]"));
-    const switcher = selectedTray.length > 1 ? `
-      <div class="preview-suite-switcher" role="group" aria-label="Selected suite details">
-        ${selectedTray.map(({ suite_code }) => `<button type="button" data-preview-suite="${escapeHtml(suite_code)}" aria-pressed="${suite_code === code}">${escapeHtml(SUITE_INFO[suite_code].name)}</button>`).join("")}
-      </div>` : "";
 
     suitePreviewContainer.innerHTML = `
-      ${switcher}
       <article class="suite-preview-card" data-suite-code="${escapeHtml(code)}">
         <div class="preview-photo-frame">
           <img class="preview-photo" src="${escapeHtml(suiteImageUrl(info.photo))}" alt="${escapeHtml(info.name)} interior" width="640" height="400" decoding="async">
@@ -1000,10 +939,7 @@
     if (oldCard && oldCard.dataset.suiteCode !== code && crudBackdrop.open && !viewBookRoom.hidden) {
       emphasizeChange(suitePreviewContainer.querySelector(".suite-preview-card"));
     }
-    if (activeSwitch) {
-      const replacement = suitePreviewContainer.querySelector(`[data-preview-suite="${CSS.escape(activeSwitch)}"]`);
-      (replacement || suitePreviewContainer.querySelector(".preview-title")).focus({ preventScroll: true });
-    } else if (activeAmenities) {
+    if (activeAmenities) {
       const replacement = suitePreviewContainer.querySelector(".preview-amenities summary");
       (replacement || suitePreviewContainer.querySelector(".preview-title")).focus({ preventScroll: true });
     } else if (activeTitle) {
@@ -1073,7 +1009,7 @@
     const lines = [];
 
     selectedTray.forEach((item) => {
-      const info = SUITE_INFO[item.suite_code] || SUITE_INFO["stari-most"];
+      const info = SUITE_INFO[item.suite_code] || SUITE_INFO["malecon-terrace"];
       const baseSub = nights * info.rate;
       grandTotal += baseSub;
       lines.push(`
@@ -1128,9 +1064,9 @@
       const newRate = Number(s.nightly_rate);
       const newAvail = s.is_available !== undefined ? Number(s.is_available) === 1 : true;
       const newMax = s.max_guests ? Number(s.max_guests) : 4;
-      const newKicker = s.kicker || `Heritage Wing · €${Math.round(newRate)}/nt`;
+      const newKicker = s.kicker || `Havana Wing · €${Math.round(newRate)}/nt`;
       const newName = s.name || code;
-      const newDesc = s.description || "Handcrafted riverfront heritage sanctuary in Mostar.";
+      const newDesc = s.description || "Restored colonial residence in Old Havana.";
       const galleryArr = Array.isArray(s.gallery_list) && s.gallery_list.length
         ? s.gallery_list
         : (typeof s.gallery_json === "string" && s.gallery_json ? (() => { try { return JSON.parse(s.gallery_json); } catch { return []; } })() : []);
@@ -1145,11 +1081,11 @@
           rate: newRate,
           max_guests: newMax,
           capacity: `Max ${newMax} Guests`,
-          dimensions: amenitiesArr[0] || "Heritage Sanctuary",
-          photo: galleryArr[0] || "assets/suites/stari_most_suite.jpg",
+          dimensions: amenitiesArr[0] || "Colonial Residence",
+          photo: galleryArr[0] || "assets/suites/malecon_terrace.jpg",
           desc: newDesc,
           pin: s.pin_icon_url || "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png",
-          perks: amenitiesArr.length ? amenitiesArr : ["Riverfront Heritage Terrace", "Artisan Bosnian Breakfast"],
+          perks: amenitiesArr.length ? amenitiesArr : ["Candlelit Colonial Terrace", "Artisan Cuban Breakfast"],
           is_available: newAvail,
         };
       } else {
@@ -1229,7 +1165,7 @@
     });
 
     const replaceInitialDefault = !catalogLoaded && portalVersion === 0 && !isSuiteBookable(focusedSuiteCode);
-    if (replaceInitialDefault) selectDefaultSuite("stari-most");
+    if (replaceInitialDefault) selectDefaultSuite("malecon-terrace");
     const draftChanged = reconcileDraftSuites();
     catalogLoaded = true;
     renderBookingTray();
@@ -1319,7 +1255,7 @@
     guestPhoneInput.value = "";
     guestEmailInput.value = "";
     guestNotesInput.value = "";
-    selectDefaultSuite(preselectedSuite || "stari-most");
+    selectDefaultSuite(preselectedSuite || "malecon-terrace");
     setDefaultDates();
     fetchOccupiedDatesForTray();
   }
@@ -1387,7 +1323,7 @@
     if (reduceMotion.matches || element.hasAttribute("data-motion-enter")) return;
     element.setAttribute("data-motion-enter", "");
     const clear = (event) => {
-      if (event.target !== element || event.animationName !== "mostar-arrive") return;
+      if (event.target !== element || event.animationName !== "noche-arrive") return;
       element.removeAttribute("data-motion-enter");
       element.removeEventListener("animationend", clear);
       element.removeEventListener("animationcancel", clear);
@@ -1452,8 +1388,14 @@
     const nights = Number(item.total_nights || item.nights);
     const guests = Number(item.total_guests || item.guests);
     const reference = escapeHtml(item.booking_ref || "");
+    const payStatus = escapeHtml(item.payment_status || "Unpaid");
+    const paidNum = Number(item.amount_paid || 0);
+    const balNum = Number(item.balance_due ?? item.total_price ?? 0);
+    const payLine = paidNum > 0
+      ? `€${paidNum.toLocaleString("en-IE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} paid · €${balNum.toLocaleString("en-IE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due`
+      : "Pay at property or desk";
     const dateText = (date) => date ? escapeHtml(stayDateLabel.format(new Date(date))) : "";
-    const photo = suiteImageUrl(info?.photo || SUITE_INFO["stari-most"].photo);
+    const photo = suiteImageUrl(info?.photo || SUITE_INFO["malecon-terrace"].photo);
 
     return `
       <article class="crud-card" data-booking-id="${id}" data-booking-ref="${reference}">
@@ -1461,6 +1403,7 @@
         <div class="crud-card-main">
           <div class="crud-card-head">
             <span class="crud-status-tag" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+            <span class="crud-pay-tag" data-pay-status="${payStatus}">${payStatus}</span>
             <span class="crud-ref-badge tabular">${reference}</span>
           </div>
           <h3 class="crud-guest-name">${escapeHtml(title)}</h3>
@@ -1469,6 +1412,7 @@
             <div><dt>Check-in</dt><dd><time datetime="${escapeHtml(item.check_in)}">${dateText(item.check_in)}</time></dd></div>
             <div><dt>Check-out</dt><dd><time datetime="${escapeHtml(item.check_out)}">${dateText(item.check_out)}</time></dd></div>
             <div><dt>Stay total</dt><dd class="timeline-total">€${total}</dd></div>
+            <div><dt>Folio balance</dt><dd class="tabular">${escapeHtml(payLine)}</dd></div>
           </dl>
           ${item.special_requests ? `<p class="crud-card-request">${escapeHtml(item.special_requests)}</p>` : ""}
         </div>
@@ -1615,7 +1559,7 @@
         guests_allocated: Number(it.guests_allocated || 1),
       }));
     } else {
-      selectedTray = [{ suite_code: record.suite_code || "stari-most", guests_allocated: Number(record.guests || 2) }];
+      selectedTray = [{ suite_code: record.suite_code || "malecon-terrace", guests_allocated: Number(record.guests || 2) }];
     }
 
     if (selectedTray[0]) {
@@ -1647,7 +1591,7 @@
 
   function notifyBookingChange() {
     try {
-      localStorage.setItem("mostar_reservations_updated", String(Date.now()));
+      localStorage.setItem("nocheviva_reservations_updated", String(Date.now()));
     } catch {
       // The current tab still refreshes when storage is unavailable.
     }
@@ -1935,13 +1879,6 @@
       }
     });
 
-    suitePreviewContainer.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-preview-suite]");
-      if (!button) return;
-      focusedSuiteCode = button.dataset.previewSuite;
-      renderBookingTray();
-    });
-
     if (guestCountInput) {
       guestCountInput.addEventListener("input", () => {
         syncAllocationsToTotalGuests();
@@ -2117,7 +2054,7 @@
       });
     }
 
-    [...storyLinks, ...document.querySelectorAll("[data-scene-link]")].forEach((link) => {
+    [...storyLinks, ...document.querySelectorAll("[data-scene-link], .nv-cta-secondary[data-scroll-to]")].forEach((link) => {
       link.addEventListener("click", (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const index = storyLinks.findIndex((sceneLink) => sceneLink.hash === link.hash);
@@ -2131,10 +2068,61 @@
       });
     });
 
+    chapterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.chapter);
+        if (!Number.isFinite(idx)) return;
+        const targetLink = storyLinks[idx];
+        if (targetLink && window.location.hash !== targetLink.hash) {
+          history.pushState(null, "", targetLink.hash);
+        }
+        scrollToScene(idx, true);
+      });
+    });
+
+    // Cross-device reservation lookup by reference + email
+    const guestLookupForm = document.getElementById("guest-lookup-form");
+    const lookupRefInput = document.getElementById("lookup-ref-input");
+    const lookupEmailInput = document.getElementById("lookup-email-input");
+    const lookupSubmitBtn = document.getElementById("lookup-submit-btn");
+    if (guestLookupForm && lookupRefInput && lookupEmailInput) {
+      guestLookupForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const ref = lookupRefInput.value.trim();
+        const email = lookupEmailInput.value.trim();
+        if (!ref || !email) {
+          showFeedback("Enter both your booking reference and email address.", true);
+          return;
+        }
+        if (lookupSubmitBtn) lookupSubmitBtn.disabled = true;
+        clearFeedback();
+        try {
+          const res = await postBookingChange("lookup", { booking_ref: ref, email });
+          const data = await res.json();
+          if (data.csrf_token) csrfToken = data.csrf_token;
+          if (!res.ok || !data.ok) {
+            showFeedback(data.error || "Reservation not found.", true);
+            return;
+          }
+          resetBookingFilters();
+          if (Array.isArray(data.bookings)) {
+            renderBookingList(data.bookings, data.stats);
+          }
+          showFeedback(data.message || "Reservation loaded.", false);
+          lookupRefInput.value = "";
+          lookupEmailInput.value = "";
+        } catch {
+          showFeedback("Could not reach reservation lookup. Please try again.", true);
+        } finally {
+          if (lookupSubmitBtn) lookupSubmitBtn.disabled = false;
+        }
+      });
+    }
+
     // Cross-tab real-time price & booking sync
     if (typeof BroadcastChannel !== "undefined") {
       try {
-        const hotelChannel = new BroadcastChannel("mostar_hotel_channel");
+        const hotelChannel = new BroadcastChannel("nocheviva_hotel_channel");
         hotelChannel.onmessage = (event) => {
           if (event.data && (event.data.type === "suites_updated" || event.data.type === "bookings_updated")) {
             loadBookings();
@@ -2145,7 +2133,7 @@
     }
 
     window.addEventListener("storage", (event) => {
-      if (event.key === "mostar_suites_updated" || event.key === "mostar_reservations_updated") {
+      if (event.key === "nocheviva_suites_updated" || event.key === "nocheviva_reservations_updated") {
         loadBookings();
         fetchOccupiedDatesForTray();
       }

@@ -3,13 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mostar Heritage Hotel · Admin Operations Portal</title>
-  <meta name="description" content="The Mostar Heritage Hotel staff portal for reservations, arrivals, suite rates, and guest records." />
-  <link rel="icon" type="image/svg+xml" href="favicon-admin.svg" />
+  <title>Noche Viva · Staff Operations Portal</title>
+  <meta name="description" content="The Noche Viva Havana staff portal for reservations, arrivals, suite rates, and guest records." />
+  <link rel="icon" type="image/svg+xml" href="favicon-admin.svg?v=20261216" />
   <link rel="alternate icon" href="favicon-admin.svg" />
-  <link rel="stylesheet" href="motion.css?v=20261201" />
-  <link rel="stylesheet" href="admin.css?v=20261203-workspace-alignment" />
-  <script src="admin.js?v=20261203-sidebar-toggle" defer></script>
+  <script>
+    try {
+      var t = localStorage.getItem("nocheviva_admin_theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.adminTheme = t;
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="motion.css?v=20261214-noche-viva" />
+  <link rel="stylesheet" href="admin.css?v=20261216-features" />
+  <script src="admin.js?v=20261216-features" defer></script>
 </head>
 <body class="admin-portal">
   <div class="admin-layout is-sidebar-collapsed" id="admin-layout">
@@ -21,15 +27,18 @@
     <aside class="admin-sidebar" id="admin-sidebar" aria-label="Operations navigation">
       <div class="sidebar-brand">
         <button class="icon-btn brand-mark sidebar-toggle" id="sidebar-toggle-btn" type="button" aria-label="Open sidebar" title="Open sidebar" aria-controls="admin-sidebar" aria-expanded="false">
-          <svg width="24" height="24" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path id="staff-arch-mark" d="M3 29h30M6 28V13L18 7l12 6v15M6 15h24M11 28v-5a7 7 0 0 1 14 0v5" />
+          <svg width="22" height="22" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g id="staff-arch-mark">
+              <rect x="6" y="4" width="24" height="28" rx="4" />
+              <path d="M13 32V19a5 5 0 0 1 10 0v13" />
+            </g>
           </svg>
           <svg class="sidebar-toggle-direction" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="staff-rail-chevron" d="m4 2 4 4-4 4" /></svg>
         </button>
         <div class="brand-identity">
           <div class="brand-title-row">
             <span class="status-dot" id="db-status-dot" title="MySQL hotelbookingsystem connected" aria-hidden="true"></span>
-            <strong class="brand-name">Mostar Heritage</strong>
+            <strong class="brand-name">Noche Viva</strong>
           </div>
           <span class="brand-sub">Staff portal</span>
         </div>
@@ -57,8 +66,8 @@
 
         <a class="nav-link" href="#suites" data-view="suites" aria-label="Suites &amp; Rates" title="Suites &amp; Rates">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M3 21h18M5 21V9a7 7 0 0 1 14 0v12" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M9 21v-6a3 3 0 0 1 6 0v6" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M3 7v11M21 18v-5a2 2 0 0 0-2-2H9v7M3 15h18" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="6.5" cy="11.5" r="1.5" />
           </svg>
           <span class="nav-label">Suites &amp; Rates</span>
           <span class="nav-count tabular" id="nav-suites-count">5</span>
@@ -84,6 +93,17 @@
       </nav>
 
       <div class="sidebar-aux">
+        <button class="aux-link theme-toggle-btn" id="admin-theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
+          <svg class="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg class="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round" />
+          </svg>
+          <span id="admin-theme-label">Dark theme</span>
+        </button>
+
         <a class="aux-link" href="index.html" aria-label="Guest homepage" title="Guest homepage">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke-linecap="round" stroke-linejoin="round" />
@@ -153,7 +173,7 @@
         <section class="admin-view is-active" id="view-dashboard" aria-labelledby="view-heading">
           <div class="desk-hero">
             <div class="desk-hero-copy">
-              <h2 class="desk-hero-title">Today in Mostar</h2>
+              <h2 class="desk-hero-title">Tonight in Havana</h2>
               <p class="desk-today"><time id="desk-today"></time></p>
               <div class="desk-hero-actions" aria-label="Jump to today’s queues">
                 <a href="#arrivals-heading" data-desk-jump>Arrivals <span aria-hidden="true">↓</span></a>
@@ -161,7 +181,7 @@
               </div>
             </div>
             <div class="desk-hero-media" aria-hidden="true">
-              <img class="desk-hero-photo" src="assets/suites/stari_most_suite.jpg" width="1376" height="768" alt="" decoding="async" />
+              <img class="desk-hero-photo" src="assets/suites/malecon_terrace.jpg" width="1376" height="768" alt="" decoding="async" />
             </div>
           </div>
           <!-- Today's Arrivals & Today's Departures Split Grid -->
@@ -375,6 +395,41 @@
           <div class="suites-grid" id="suites-grid">
             <!-- Populated by admin.js for all suites -->
           </div>
+
+          <section class="panel-surface suite-blocks-panel" id="suite-blocks-panel" aria-labelledby="suite-blocks-heading">
+            <div class="panel-header-row">
+              <div>
+                <h3 class="panel-title" id="suite-blocks-heading">Scheduled Maintenance Blocks</h3>
+                <p class="overlay-sub">Block specific repair or hold dates without taking a suite offline indefinitely.</p>
+              </div>
+              <span class="count-tag tabular" id="suite-blocks-count">0 blocks</span>
+            </div>
+
+            <form class="suite-block-form" id="suite-block-form" novalidate>
+              <div class="form-field">
+                <label for="block-suite-select">Suite</label>
+                <select class="form-input" id="block-suite-select" name="suite_code" required></select>
+              </div>
+              <div class="form-field">
+                <label for="block-start-date">Start Date</label>
+                <input class="form-input tabular" id="block-start-date" name="start_date" type="date" required />
+              </div>
+              <div class="form-field">
+                <label for="block-end-date">End Date</label>
+                <input class="form-input tabular" id="block-end-date" name="end_date" type="date" required />
+              </div>
+              <div class="form-field">
+                <label for="block-reason-input">Reason</label>
+                <input class="form-input" id="block-reason-input" name="reason" type="text" maxlength="160" placeholder="Plumbing inspection, repainting..." value="Scheduled maintenance" />
+              </div>
+              <button class="btn-primary suite-block-submit" id="block-submit-btn" type="submit">Block dates</button>
+            </form>
+            <div class="form-error-msg" id="suite-block-error" role="alert" hidden></div>
+
+            <div class="suite-blocks-list" id="suite-blocks-list">
+              <!-- Populated by admin.js -->
+            </div>
+          </section>
         </section>
 
         <!-- ==========================================
@@ -565,7 +620,7 @@
         <div>
           <div class="drawer-title-row">
             <h2 class="overlay-title" id="edit-drawer-title">Edit Reservation</h2>
-            <span class="ref-code-badge tabular" id="edit-ref-badge">MST-0000</span>
+            <span class="ref-code-badge tabular" id="edit-ref-badge">NV-0000</span>
           </div>
           <p class="overlay-sub">Update the guest, dates, suites, or status.</p>
         </div>
@@ -643,6 +698,39 @@
         </div>
 
         <div class="form-error-msg" id="edit-error" role="alert" hidden></div>
+
+        <section class="drawer-payments-section" id="drawer-payments-section" aria-label="Payment ledger">
+          <div class="drawer-payments-head">
+            <h3>Payments &amp; Folio Balance</h3>
+            <span class="pay-status-badge" id="drawer-pay-status" data-pay-status="Unpaid">Unpaid</span>
+          </div>
+          <div class="drawer-payments-metrics tabular">
+            <div><span>Folio Total</span><strong id="drawer-pay-total">€0.00</strong></div>
+            <div><span>Collected</span><strong id="drawer-pay-paid">€0.00</strong></div>
+            <div><span>Balance Due</span><strong id="drawer-pay-balance">€0.00</strong></div>
+          </div>
+
+          <div class="drawer-payments-form" id="drawer-payments-form">
+            <select class="form-input" id="pay-entry-type" aria-label="Entry type">
+              <option value="Payment">Payment</option>
+              <option value="Refund">Refund</option>
+            </select>
+            <select class="form-input" id="pay-method" aria-label="Payment method">
+              <option value="Card">Card</option>
+              <option value="Cash">Cash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Online">Online</option>
+            </select>
+            <input class="form-input tabular" id="pay-amount" type="number" step="0.01" min="0.01" placeholder="Amount (€)" aria-label="Payment amount in euros" />
+            <input class="form-input" id="pay-reference" type="text" maxlength="80" placeholder="Receipt / Ref #" aria-label="Payment reference" />
+            <button class="btn-secondary" id="record-payment-btn" type="button">Record</button>
+          </div>
+          <div class="form-error-msg" id="drawer-pay-error" role="alert" hidden></div>
+
+          <ul class="drawer-payments-list" id="drawer-payments-list">
+            <!-- Populated by admin.js -->
+          </ul>
+        </section>
       </form>
       <footer class="overlay-footer drawer-footer">
         <button class="btn-danger" id="delete-booking-btn" type="button">Delete reservation</button>
@@ -675,19 +763,19 @@
         <div class="form-grid-2">
           <div class="form-field">
             <label for="add-suite-name">Suite Name</label>
-            <input class="form-input" id="add-suite-name" name="name" type="text" required maxlength="120" placeholder="e.g. Blagaj Tekija Suite" />
+            <input class="form-input" id="add-suite-name" name="name" type="text" required maxlength="120" placeholder="e.g. Plaza Vieja Balcony Suite" />
           </div>
 
           <div class="form-field">
             <label for="add-suite-code">Suite Code (Slug)</label>
-            <input class="form-input tabular" id="add-suite-code" name="suite_code" type="text" required maxlength="40" placeholder="blagaj-tekija" />
+            <input class="form-input tabular" id="add-suite-code" name="suite_code" type="text" required maxlength="40" placeholder="plaza-vieja-balcony" />
           </div>
         </div>
 
         <div class="form-grid-3">
           <div class="form-field">
             <label for="add-suite-wing">Wing / Subtitle</label>
-            <input class="form-input" id="add-suite-wing" name="wing" type="text" required maxlength="40" placeholder="e.g. River Wing" value="Heritage Wing" />
+            <input class="form-input" id="add-suite-wing" name="wing" type="text" required maxlength="40" placeholder="e.g. Old Quarter" value="Old Quarter" />
           </div>
 
           <div class="form-field">
@@ -705,11 +793,11 @@
           <div class="form-field">
             <label for="add-suite-photo">Suite Photograph</label>
             <select class="form-input" id="add-suite-photo" name="photo_url">
-              <option value="assets/suites/stari_most_suite.jpg">Stone Arch Terrace (Stari Most)</option>
-              <option value="assets/suites/kujundziluk_loft.jpg">Timber Artisan Loft (Kujundziluk)</option>
-              <option value="assets/suites/koski_suite.jpg">Minaret Panorama Penthouse (Koski)</option>
-              <option value="assets/suites/kajtaz_villa.jpg">Ottoman Courtyard Estate (Kajtaz)</option>
-              <option value="assets/suites/neretva_studio.jpg">Cliffside River Balcony (Neretva)</option>
+              <option value="assets/suites/malecon_terrace.jpg">Malecón Oceanfront Terrace</option>
+              <option value="assets/suites/habana_vieja_loft.jpg">Habana Vieja Mahogany Loft</option>
+              <option value="assets/suites/capitolio_penthouse.jpg">Capitolio Candlelit Loggia</option>
+              <option value="assets/suites/prado_courtyard.jpg">Paseo del Prado Courtyard Pool</option>
+              <option value="assets/suites/vedado_studio.jpg">Vedado Velvet Art Deco Studio</option>
             </select>
           </div>
 
@@ -724,12 +812,12 @@
 
         <div class="form-field">
           <label for="add-suite-desc">Suite Description</label>
-          <textarea class="form-input form-textarea" id="add-suite-desc" name="description" rows="2" required maxlength="255" placeholder="Private stone terrace overlooking the turquoise river canyon with artisan breakfast included."></textarea>
+          <textarea class="form-input form-textarea" id="add-suite-desc" name="description" rows="2" required maxlength="255" placeholder="Candlelit colonial balcony overlooking Old Havana lanterns with Cuban breakfast included."></textarea>
         </div>
 
         <div class="form-field">
           <label for="add-suite-amenities">Signature Amenities (comma-separated)</label>
-          <input class="form-input" id="add-suite-amenities" name="amenities" type="text" maxlength="500" placeholder="72 m² River Loggia, Private Hammam Bath, Artisan Bosnian Breakfast" />
+          <input class="form-input" id="add-suite-amenities" name="amenities" type="text" maxlength="500" placeholder="72 m² Colonial Balcony, Private Plunge Bath, Artisan Cuban Breakfast" />
         </div>
 
         <div class="form-error-msg" id="add-suite-error" role="alert" hidden></div>

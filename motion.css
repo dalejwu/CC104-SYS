@@ -5,7 +5,7 @@
   --motion-press: 60ms;
 }
 
-@keyframes mostar-arrive {
+@keyframes noche-arrive {
   from {
     opacity: 0;
     transform: translate3d(0, var(--motion-travel, 8px), 0) scale(var(--motion-start-scale, 0.985));
@@ -18,7 +18,7 @@
 
 :where(.suite-preview-card, .cal-day, .crud-card-confirm)[data-motion-enter] {
   --motion-travel: 5px;
-  animation: mostar-arrive var(--motion-feedback) var(--motion-ease) both;
+  animation: noche-arrive var(--motion-feedback) var(--motion-ease) both;
 }
 
 :where(button, a[href], summary, input, select, textarea) {

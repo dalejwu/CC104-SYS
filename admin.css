@@ -9,30 +9,30 @@
 }
 
 :root {
-  /* Core Mostar Luxury Heritage Palette */
-  --ink: #111411;
-  --paper: #fdf1e1;
-  --canvas: #0b1110;
-  --surface: #111917;
-  --surface-raised: #16221f;
-  --surface-hover: #1c2b27;
-  --surface-subtle: #0e1614;
-  --emerald: #1b3b36;
-  --emerald-bright: #28574f;
-  --accent: #b89065;
-  --accent-hover: #cca477;
-  --accent-active: #a37d53;
-  --accent-soft: rgba(184, 144, 101, 0.14);
+  /* Core Noche Viva Nocturnal Havana Palette */
+  --ink: #160c0f;
+  --paper: #faf0e4;
+  --canvas: #11090c;
+  --surface: #1b0f13;
+  --surface-raised: #24141a;
+  --surface-hover: #2f1a22;
+  --surface-subtle: #150b0f;
+  --emerald: #5b1922;
+  --emerald-bright: #7a2430;
+  --accent: #e0a958;
+  --accent-hover: #edb96c;
+  --accent-active: #c78d3c;
+  --accent-soft: rgba(224, 169, 88, 0.14);
 
   /* Hue-Tinted Text Hierarchy (WCAG AA/AAA Verified) */
-  --muted: #b8afa2;
-  --subtle: #8f8679;
+  --muted: #c2b0a5;
+  --subtle: #968178;
 
   /* Structural Borders & Elevation */
-  --border: rgba(253, 241, 225, 0.11);
-  --border-strong: rgba(184, 144, 101, 0.36);
-  --backdrop-dim: rgba(8, 12, 11, 0.76);
-  --shadow-overlay: 0 20px 48px rgba(5, 9, 8, 0.68);
+  --border: rgba(250, 240, 228, 0.12);
+  --border-strong: rgba(224, 169, 88, 0.36);
+  --backdrop-dim: rgba(12, 6, 9, 0.78);
+  --shadow-overlay: 0 20px 48px rgba(8, 3, 5, 0.72);
 
   /* Semantic Lifecycle Status Tokens */
   --status-confirmed-bg: rgba(46, 125, 91, 0.18);
@@ -278,22 +278,31 @@ body {
   color: var(--accent);
 }
 
-.sidebar-aux {
-  padding: 12px var(--space-3);
-  border-top: 1px solid var(--border);
-}
-
 .aux-link {
+  width: 100%;
   min-height: 44px;
   padding: 10px 14px;
+  border: 0;
   border-radius: var(--radius-control);
+  background: transparent;
   display: flex;
   align-items: center;
   gap: 10px;
   color: var(--muted);
   text-decoration: none;
+  font-family: inherit;
   font-size: 0.8125rem;
+  font-weight: inherit;
+  text-align: start;
   cursor: pointer;
+}
+
+.sidebar-aux {
+  padding: 10px var(--space-3);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .aux-link:hover {
@@ -1604,49 +1613,49 @@ textarea:disabled {
   to { transform: rotate(360deg); }
 }
 
-/* Operations palette */
+/* Operations palette — Noche Viva Havana Desk */
 html:has(> .admin-portal),
 .admin-portal {
-  --portal-green: #1b3b36;
-  --portal-green-deep: #142c28;
-  --canvas: #f0ece3;
-  --surface: #fffcf6;
-  --surface-raised: #f8f4eb;
-  --surface-hover: #f0eadc;
-  --surface-subtle: #f6f1e7;
-  --emerald: #dce8dd;
-  --emerald-bright: #74877b;
-  --ink: #1a302a;
-  --paper: #1a302a;
-  --muted: #4f5c51;
-  --subtle: #615c51;
-  --accent: #765536;
-  --accent-hover: #604327;
-  --accent-active: #4d351f;
-  --accent-soft: #eee4d4;
-  --border: #dfd7c9;
-  --border-strong: #8b7c66;
-  --backdrop-dim: rgb(14 34 29 / 60%);
-  --shadow-overlay: 0 18px 50px rgb(13 30 26 / 30%);
-  --danger-bg: #f8e9e3;
-  --danger-fg: #832f2a;
-  --danger-bd: #a8574e;
-  --success-fg: #235443;
-  --status-confirmed-bg: #e3efe5;
-  --status-confirmed-fg: #245743;
-  --status-confirmed-bd: #c5dac9;
-  --status-checkedin-bg: #e0ecea;
-  --status-checkedin-fg: #24514c;
-  --status-checkedin-bd: #c1d7d2;
-  --status-checkedout-bg: #efede5;
-  --status-checkedout-fg: #524e43;
-  --status-checkedout-bd: #ddd7ca;
-  --status-pending-bg: #f6e9d1;
-  --status-pending-fg: #73491d;
-  --status-pending-bd: #e4ca9f;
-  --status-cancelled-bg: #f8e9e3;
-  --status-cancelled-fg: #832f2a;
-  --status-cancelled-bd: #e6c6bd;
+  --portal-green: #6b1d24;
+  --portal-green-deep: #4a131a;
+  --canvas: #f3ebe2;
+  --surface: #fffbf6;
+  --surface-raised: #f8f0e6;
+  --surface-hover: #efe3d5;
+  --surface-subtle: #f5ece0;
+  --emerald: #f0dfd5;
+  --emerald-bright: #8c6b64;
+  --ink: #261417;
+  --paper: #261417;
+  --muted: #5d4643;
+  --subtle: #6e5652;
+  --accent: #9e4724;
+  --accent-hover: #82381a;
+  --accent-active: #662a13;
+  --accent-soft: #f2e1d3;
+  --border: #e2d3c4;
+  --border-strong: #9b7e6d;
+  --backdrop-dim: rgb(26 11 15 / 62%);
+  --shadow-overlay: 0 18px 50px rgb(24 10 14 / 32%);
+  --danger-bg: #f8e9e5;
+  --danger-fg: #8c2623;
+  --danger-bd: #b5544e;
+  --success-fg: #2b593f;
+  --status-confirmed-bg: #e5efe7;
+  --status-confirmed-fg: #25543c;
+  --status-confirmed-bd: #c4dac8;
+  --status-checkedin-bg: #f4e5dc;
+  --status-checkedin-fg: #6b1d24;
+  --status-checkedin-bd: #dfc0b2;
+  --status-checkedout-bg: #efeae2;
+  --status-checkedout-fg: #594b45;
+  --status-checkedout-bd: #ddd2c6;
+  --status-pending-bg: #f8ead2;
+  --status-pending-fg: #7b4815;
+  --status-pending-bd: #e5c694;
+  --status-cancelled-bg: #f8e8e4;
+  --status-cancelled-fg: #8c2623;
+  --status-cancelled-bd: #e6c1b9;
   --font-display: "Ogg Medium", Georgia, serif;
   --portal-inset: clamp(18px, 2.25vw, 34px);
   --portal-gap: clamp(14px, 1.65vw, 24px);
@@ -1660,8 +1669,106 @@ html:has(> .admin-portal),
 }
 
 .admin-portal ::selection {
-  background: #d9c6a9;
+  background: #e3c4a4;
   color: var(--portal-green-deep);
+}
+
+/* Dark Theme Override (toggled via sidepanel button -> html[data-admin-theme="dark"]) */
+html[data-admin-theme="dark"]:has(> .admin-portal),
+html[data-admin-theme="dark"] .admin-portal {
+  --portal-green: #842531;
+  --portal-green-deep: #4e141c;
+  --canvas: #11090c;
+  --surface: #1b0f13;
+  --surface-raised: #24141a;
+  --surface-hover: #2f1a22;
+  --surface-subtle: #160c10;
+  --emerald: #3a1721;
+  --emerald-bright: #9e6b62;
+  --ink: #faf0e4;
+  --paper: #faf0e4;
+  --muted: #ccb8ad;
+  --subtle: #9b857c;
+  --accent: #e6b162;
+  --accent-hover: #f0be74;
+  --accent-active: #c78d3c;
+  --accent-soft: rgba(230, 177, 98, 0.14);
+  --border: rgba(250, 240, 228, 0.12);
+  --border-strong: rgba(224, 169, 88, 0.36);
+  --backdrop-dim: rgba(8, 3, 5, 0.78);
+  --shadow-overlay: 0 20px 48px rgba(4, 1, 3, 0.72);
+  --danger-bg: rgba(196, 77, 77, 0.18);
+  --danger-fg: #f4a3a3;
+  --danger-bd: rgba(244, 163, 163, 0.34);
+  --success-fg: #7de2b3;
+  --status-confirmed-bg: rgba(46, 125, 91, 0.2);
+  --status-confirmed-fg: #84e4b8;
+  --status-confirmed-bd: rgba(132, 228, 184, 0.32);
+  --status-checkedin-bg: rgba(224, 169, 88, 0.18);
+  --status-checkedin-fg: #f3c478;
+  --status-checkedin-bd: rgba(243, 196, 120, 0.34);
+  --status-checkedout-bg: rgba(143, 158, 154, 0.16);
+  --status-checkedout-fg: #cfd8d6;
+  --status-checkedout-bd: rgba(207, 216, 214, 0.26);
+  --status-pending-bg: rgba(214, 152, 62, 0.2);
+  --status-pending-fg: #f5c984;
+  --status-pending-bd: rgba(245, 201, 132, 0.34);
+  --status-cancelled-bg: rgba(196, 77, 77, 0.18);
+  --status-cancelled-fg: #f4a3a3;
+  --status-cancelled-bd: rgba(244, 163, 163, 0.3);
+  color-scheme: dark;
+  caret-color: var(--accent);
+}
+
+html[data-admin-theme="dark"] .admin-portal ::selection {
+  background: var(--accent);
+  color: #160c0f;
+}
+
+html[data-admin-theme="dark"] .admin-portal .kpi-value,
+html[data-admin-theme="dark"] .admin-portal .sort-btn.is-sorted,
+html[data-admin-theme="dark"] .admin-portal .folio-summary-total {
+  color: var(--accent);
+}
+
+html[data-admin-theme="dark"] .admin-portal .admin-table th,
+html[data-admin-theme="dark"] .admin-portal .filter-tab.is-active {
+  color: var(--ink);
+}
+
+html[data-admin-theme="dark"] .admin-portal .filter-tab.is-active {
+  border-color: var(--accent);
+}
+
+html[data-admin-theme="dark"] .admin-portal .admin-table tbody tr:nth-child(even):not(:hover, :focus-within) {
+  background: var(--surface-subtle);
+}
+
+html[data-admin-theme="dark"] .admin-portal .btn-action-sm.is-accent {
+  color: var(--paper);
+  background: var(--emerald);
+  border-color: var(--border-strong);
+}
+
+html[data-admin-theme="dark"] .admin-portal .suite-card-media {
+  background: #2b161d;
+  color: var(--accent);
+}
+
+html[data-admin-theme="dark"] .admin-portal #confirm-delete-suite-btn {
+  color: #1a0b0d;
+}
+
+.admin-portal .theme-toggle-btn .theme-icon-sun {
+  display: none;
+}
+
+html[data-admin-theme="dark"] .admin-portal .theme-toggle-btn .theme-icon-moon {
+  display: none;
+}
+
+html[data-admin-theme="dark"] .admin-portal .theme-toggle-btn .theme-icon-sun {
+  display: block;
 }
 
 .admin-portal .skip-link {
@@ -1683,19 +1790,19 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .admin-sidebar {
-  --canvas: #102723;
-  --surface: #1c3933;
-  --surface-raised: #142c28;
-  --surface-hover: #25443c;
-  --paper: #fff6e6;
-  --muted: #d0dacd;
-  --subtle: #b5c2b3;
-  --emerald: #2b4c43;
-  --accent: #e3be8d;
-  --border: rgb(232 235 214 / 18%);
-  --border-strong: #648377;
-  --success-fg: #8ccea6;
-  --danger-fg: #ffb6a6;
+  --canvas: #1f0e14;
+  --surface: #301620;
+  --surface-raised: #271119;
+  --surface-hover: #3d1c27;
+  --paper: #faf0e4;
+  --muted: #dbc8bc;
+  --subtle: #bfa99d;
+  --emerald: #4a1a25;
+  --accent: #e6b162;
+  --border: rgb(245 224 202 / 18%);
+  --border-strong: #8c665c;
+  --success-fg: #90d1a8;
+  --danger-fg: #ffb8a8;
   color: var(--paper);
   scrollbar-color: var(--border-strong) var(--surface-raised);
 }
@@ -1945,8 +2052,8 @@ html:has(> .admin-portal),
 }
 
 .admin-portal .btn-primary:hover:not(:disabled) {
-  background: #285047;
-  border-color: #285047;
+  background: #84262f;
+  border-color: #84262f;
 }
 
 .admin-portal .btn-primary:active:not(:disabled) {
@@ -1999,7 +2106,7 @@ html:has(> .admin-portal),
   margin: 10px 10px 10px 0;
   overflow: hidden;
   border-radius: 36% 7px 7px 36% / 100% 7px 7px 100%;
-  background: #2b4c43;
+  background: #3d141c;
 }
 
 .admin-portal .desk-hero-photo {
@@ -2058,10 +2165,10 @@ html:has(> .admin-portal),
   align-items: center;
   gap: 9px;
   padding-inline: 13px;
-  border: 1px solid #9aac9d;
+  border: 1px solid rgba(230, 177, 98, 0.5);
   border-radius: var(--radius-control);
-  background: #243e35;
-  color: #fff6e6;
+  background: rgba(20, 8, 13, 0.42);
+  color: #faf0e4;
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
@@ -2748,7 +2855,7 @@ html:has(> .admin-portal),
   .admin-portal .desk-hero-media::after {
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, #142c28 2%, rgb(20 44 40 / 67%) 61%, rgb(20 44 40 / 30%));
+    background: linear-gradient(90deg, #4a131a 2%, rgb(74 19 26 / 68%) 61%, rgb(74 19 26 / 32%));
     content: "";
   }
 
@@ -2944,26 +3051,26 @@ html:has(> .admin-portal),
   }
 }
 
-/* Staff sign-in */
+/* Staff sign-in — Noche Viva Havana */
 .staff-login {
-  --ink: #1a302a;
+  --ink: #261417;
   --paper: var(--ink);
-  --canvas: #f8f4eb;
-  --surface: #fffcf6;
-  --surface-hover: #f0eadc;
-  --muted: #4f5c51;
-  --subtle: #615c51;
-  --accent: #1b3b36;
-  --accent-hover: #285047;
-  --accent-active: #142c28;
-  --border: #dfd7c9;
-  --border-strong: #8b7c66;
-  --danger-bg: #f8e9e3;
-  --danger-fg: #832f2a;
-  --danger-bd: #a8574e;
-  --status-confirmed-bg: #e3efe5;
-  --status-confirmed-fg: #245743;
-  --status-confirmed-bd: #c5dac9;
+  --canvas: #f7efe6;
+  --surface: #fffbf6;
+  --surface-hover: #efe3d5;
+  --muted: #5d4643;
+  --subtle: #6e5652;
+  --accent: #6b1d24;
+  --accent-hover: #84262f;
+  --accent-active: #4a131a;
+  --border: #e2d3c4;
+  --border-strong: #9b7e6d;
+  --danger-bg: #f8e9e5;
+  --danger-fg: #8c2623;
+  --danger-bd: #b5544e;
+  --status-confirmed-bg: #e5efe7;
+  --status-confirmed-fg: #25543c;
+  --status-confirmed-bd: #c4dac8;
   --font-display: "Ogg Medium", Georgia, serif;
   color-scheme: light;
   scrollbar-gutter: auto;
@@ -2971,7 +3078,7 @@ html:has(> .admin-portal),
 }
 
 .staff-login ::selection {
-  background: #d9c6a9;
+  background: #e3c4a4;
   color: var(--ink);
 }
 
@@ -3010,7 +3117,7 @@ html:has(> .admin-portal),
 
 .login-scene::after {
   z-index: -1;
-  background: linear-gradient(180deg, rgb(14 32 28 / 84%), rgb(14 32 28 / 68%) 88px, transparent max(150px, 40%));
+  background: linear-gradient(180deg, rgb(24 10 15 / 86%), rgb(24 10 15 / 68%) 88px, transparent max(150px, 40%));
   content: "";
 }
 
@@ -3380,5 +3487,193 @@ html:has(> .admin-portal),
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+
+/* =========================================================
+   Payments Ledger & Scheduled Maintenance Blocks UI
+   ========================================================= */
+.pay-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(164, 48, 56, 0.14);
+  color: #b4232d;
+}
+
+.pay-status-badge[data-pay-status="Paid"] {
+  background: rgba(24, 121, 78, 0.16);
+  color: #16794b;
+}
+
+.pay-status-badge[data-pay-status="Partial"] {
+  background: rgba(196, 125, 22, 0.18);
+  color: #a16207;
+}
+
+.pay-status-badge[data-pay-status="Refunded"] {
+  background: rgba(120, 113, 108, 0.18);
+  color: #57534e;
+}
+
+.drawer-payments-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle, rgba(224, 169, 88, 0.22));
+  display: grid;
+  gap: 12px;
+}
+
+.drawer-payments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drawer-payments-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+.drawer-payments-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.drawer-payments-metrics > div {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-subtle, rgba(224, 169, 88, 0.18));
+  display: grid;
+  gap: 2px;
+}
+
+.drawer-payments-metrics span {
+  font-size: 0.74rem;
+  opacity: 0.72;
+}
+
+.drawer-payments-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.drawer-payments-form button {
+  grid-column: 1 / -1;
+}
+
+.drawer-payments-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.drawer-pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-subtle, rgba(224, 169, 88, 0.16));
+}
+
+.drawer-pay-row strong.is-refund {
+  color: #c2410c;
+}
+
+.drawer-pay-meta {
+  display: block;
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+
+.drawer-pay-empty {
+  font-size: 0.84rem;
+  opacity: 0.7;
+  padding: 6px 0;
+}
+
+.suite-blocks-panel {
+  margin-top: 24px;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+
+.panel-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.suite-block-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.suite-block-submit {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.suite-blocks-list {
+  display: grid;
+  gap: 8px;
+}
+
+.suite-block-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-muted, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-subtle, rgba(224, 169, 88, 0.18));
+}
+
+.suite-block-item > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.suite-block-dates {
+  font-size: 0.86rem;
+  opacity: 0.88;
+}
+
+.suite-block-reason {
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+
+@media (max-width: 960px) {
+  .suite-block-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .suite-block-submit {
+    grid-column: 1 / -1;
   }
 }

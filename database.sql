@@ -1,5 +1,5 @@
 -- Database: `hotelbookingsystem`
--- Complete 3NF Schema & Initial Seed Data for Mostar City Heritage Hotel Booking System
+-- Complete 3NF Schema & Initial Seed Data for Noche Viva · Havana Residences Booking System
 -- Fresh installs provision the first staff account from MOSTAR_INITIAL_ADMIN_PASSWORD_HASH.
 
 SET NAMES utf8mb4;
@@ -165,15 +165,64 @@ CREATE TABLE IF NOT EXISTS `booking_logs` (
     ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Seed initial suites
+-- 7. Normalized payment & refund ledger (3NF: 1:N against bookings; balances derived from ledger)
+CREATE TABLE IF NOT EXISTS `payments` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `booking_id` INT UNSIGNED NOT NULL,
+  `admin_id` INT UNSIGNED NULL DEFAULT NULL,
+  `entry_type` ENUM('Payment', 'Refund') NOT NULL DEFAULT 'Payment',
+  `amount` DECIMAL(10, 2) NOT NULL,
+  `method` ENUM('Cash', 'Card', 'Bank Transfer', 'Online') NOT NULL DEFAULT 'Card',
+  `reference_no` VARCHAR(80) NOT NULL DEFAULT '',
+  `notes` VARCHAR(255) NOT NULL DEFAULT '',
+  `paid_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_payments_booking` (`booking_id`),
+  KEY `idx_payments_admin` (`admin_id`),
+  KEY `idx_payments_paid_at` (`paid_at`),
+  CONSTRAINT `fk_payments_booking`
+    FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`)
+    ON UPDATE CASCADE
+    ON DELETE CASCADE,
+  CONSTRAINT `fk_payments_admin`
+    FOREIGN KEY (`admin_id`) REFERENCES `admin_users` (`id`)
+    ON UPDATE CASCADE
+    ON DELETE SET NULL,
+  CONSTRAINT `chk_payments_amount` CHECK (`amount` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 8. Date-range maintenance & operational blocks (3NF: half-open [start_date, end_date) per suite)
+CREATE TABLE IF NOT EXISTS `suite_blocks` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `suite_code` VARCHAR(40) NOT NULL,
+  `admin_id` INT UNSIGNED NULL DEFAULT NULL,
+  `start_date` DATE NOT NULL,
+  `end_date` DATE NOT NULL,
+  `reason` VARCHAR(160) NOT NULL DEFAULT 'Scheduled maintenance',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_suite_blocks_suite_dates` (`suite_code`, `start_date`, `end_date`),
+  KEY `idx_suite_blocks_admin` (`admin_id`),
+  CONSTRAINT `fk_suite_blocks_suite`
+    FOREIGN KEY (`suite_code`) REFERENCES `suites` (`suite_code`)
+    ON UPDATE CASCADE
+    ON DELETE CASCADE,
+  CONSTRAINT `fk_suite_blocks_admin`
+    FOREIGN KEY (`admin_id`) REFERENCES `admin_users` (`id`)
+    ON UPDATE CASCADE
+    ON DELETE SET NULL,
+  CONSTRAINT `chk_suite_blocks_dates` CHECK (`end_date` > `start_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Seed initial suites (Noche Viva · Havana Residences)
 INSERT INTO `suites` (
   `suite_code`, `kicker`, `name`, `description`, `nightly_rate`, `pin_icon_url`, `max_guests`, `is_active`, `is_available`
 ) VALUES
   (
-    'stari-most',
-    'Bridge View',
-    'Stari Most Suite',
-    'Private stone terrace overlooking the Neretva arch with breakfast.',
+    'malecon-terrace',
+    'Oceanfront Wing',
+    'Malecón Terrace Suite',
+    'Private colonial balcony overlooking the moonlit Malecón seawall with morning cortado service.',
     240.00,
     'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png',
     4,
@@ -181,10 +230,10 @@ INSERT INTO `suites` (
     1
   ),
   (
-    'kujundziluk',
-    'Bazaar Wing',
-    'Kujundziluk Loft',
-    'Artisanal timber loft above the historic copper bazaar lane.',
+    'habana-vieja',
+    'Old Quarter',
+    'Habana Vieja Loft',
+    'Mahogany-beamed colonial loft above lantern-lit cobblestones and live son cubana clubs.',
     185.00,
     'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png',
     3,
@@ -192,10 +241,10 @@ INSERT INTO `suites` (
     1
   ),
   (
-    'koski-suite',
-    'Penthouse',
-    'Koski Panorama Suite',
-    'Top-floor sanctuary with minaret and emerald river views.',
+    'capitolio-penthouse',
+    'Skyline Wing',
+    'Capitolio Rooftop Penthouse',
+    'Top-floor candlelit sanctuary with arched stone loggia framing the glowing Havana skyline.',
     310.00,
     'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230448_825949c9-ccdb-4857-b4a6-e349eccc9010.png',
     4,
@@ -203,10 +252,10 @@ INSERT INTO `suites` (
     1
   ),
   (
-    'kajtaz-villa',
-    'Ottoman Villa',
-    'Kajtaz Courtyard',
-    'Preserved 16th-century residence with walled courtyard garden.',
+    'prado-courtyard',
+    'Colonial Villa',
+    'Paseo del Prado Courtyard',
+    'Restored 18th-century residence with palm-shaded courtyard, twilight plunge pool, and lounge.',
     275.00,
     'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png',
     6,
@@ -214,10 +263,10 @@ INSERT INTO `suites` (
     1
   ),
   (
-    'neretva-studio',
-    'Riverfront',
-    'Neretva Cliff Studio',
-    'Quiet cliffside studio cantilevered above the emerald water.',
+    'vedado-studio',
+    'Art Deco Wing',
+    'Vedado Velvet Studio',
+    'Intimate 1950s Art Deco studio with crimson velvet seating, brass lamps, and evening terrace.',
     150.00,
     'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230442_140bc25b-b165-4249-904a-f708bff6970e.png',
     2,
@@ -232,26 +281,26 @@ INSERT IGNORE INTO `suite_amenities` (`suite_id`, `amenity`, `sort_order`)
 SELECT s.`id`, a.`amenity`, a.`sort_order`
 FROM `suites` s
 JOIN (
-  SELECT 'stari-most' AS code, '68 m² Riverfront Loggia' AS amenity, 1 AS sort_order UNION ALL
-  SELECT 'stari-most', 'Direct Stari Most Arch View', 2 UNION ALL
-  SELECT 'stari-most', 'Artisan Bosnian Breakfast', 3 UNION ALL
-  SELECT 'stari-most', 'Private Hammam Steam Bath', 4 UNION ALL
-  SELECT 'kujundziluk', '54 m² Timber Duplex', 1 UNION ALL
-  SELECT 'kujundziluk', 'Old Bazaar Cobblestone View', 2 UNION ALL
-  SELECT 'kujundziluk', 'Handcrafted Copper Coffee Bar', 3 UNION ALL
-  SELECT 'kujundziluk', 'Soundproofed Heritage Shutters', 4 UNION ALL
-  SELECT 'koski-suite', '86 m² Rooftop Sanctuary', 1 UNION ALL
-  SELECT 'koski-suite', '360° Emerald Neretva Panorama', 2 UNION ALL
-  SELECT 'koski-suite', 'Private Minaret Viewing Deck', 3 UNION ALL
-  SELECT 'koski-suite', 'Dedicated Heritage Concierge', 4 UNION ALL
-  SELECT 'kajtaz-villa', '115 m² Walled Estate', 1 UNION ALL
-  SELECT 'kajtaz-villa', 'Secluded Stone Fountain Garden', 2 UNION ALL
-  SELECT 'kajtaz-villa', 'Authentic Ottoman Divan Salon', 3 UNION ALL
-  SELECT 'kajtaz-villa', 'Private Family Dining Loggia', 4 UNION ALL
-  SELECT 'neretva-studio', '42 m² Cliffside Studio', 1 UNION ALL
-  SELECT 'neretva-studio', 'Cantilevered River Balcony', 2 UNION ALL
-  SELECT 'neretva-studio', 'Direct Emerald Water Steps', 3 UNION ALL
-  SELECT 'neretva-studio', 'Artisan Pomegranate & Wine Tray', 4
+  SELECT 'malecon-terrace' AS code, '68 m² Seafront Balcony' AS amenity, 1 AS sort_order UNION ALL
+  SELECT 'malecon-terrace', 'Direct Malecón Horizon View', 2 UNION ALL
+  SELECT 'malecon-terrace', 'Artisan Cuban Breakfast', 3 UNION ALL
+  SELECT 'malecon-terrace', 'Private Rainfall Plunge Bath', 4 UNION ALL
+  SELECT 'habana-vieja', '54 m² Mahogany Loft', 1 UNION ALL
+  SELECT 'habana-vieja', 'Lantern Street Balcony', 2 UNION ALL
+  SELECT 'habana-vieja', 'Curated Cuban Rum Cabinet', 3 UNION ALL
+  SELECT 'habana-vieja', 'Acoustic Cedar Louvers', 4 UNION ALL
+  SELECT 'capitolio-penthouse', '86 m² Rooftop Sanctuary', 1 UNION ALL
+  SELECT 'capitolio-penthouse', '360° Old Havana Night Skyline', 2 UNION ALL
+  SELECT 'capitolio-penthouse', 'Private Sunset & Rum Deck', 3 UNION ALL
+  SELECT 'capitolio-penthouse', 'Dedicated Night Concierge', 4 UNION ALL
+  SELECT 'prado-courtyard', '115 m² Walled Courtyard', 1 UNION ALL
+  SELECT 'prado-courtyard', 'Candlelit Palm Plunge Pool', 2 UNION ALL
+  SELECT 'prado-courtyard', 'Restored Colonial Parlor', 3 UNION ALL
+  SELECT 'prado-courtyard', 'Private Patio Dining Table', 4 UNION ALL
+  SELECT 'vedado-studio', '42 m² Art Deco Studio', 1 UNION ALL
+  SELECT 'vedado-studio', 'Curated Cuban Jazz Vinyl Set', 2 UNION ALL
+  SELECT 'vedado-studio', 'Brass-Louvered Night Terrace', 3 UNION ALL
+  SELECT 'vedado-studio', 'Artisan Espresso & Rum Tray', 4
 ) a ON a.`code` = s.`suite_code`;
 
 -- Seed normalized suite gallery images
@@ -259,16 +308,16 @@ INSERT INTO `suite_images` (`suite_id`, `image_url`, `sort_order`)
 SELECT s.`id`, i.`image_url`, i.`sort_order`
 FROM `suites` s
 JOIN (
-  SELECT 'stari-most' AS code, 'https://raft-blast-61784561.figma.site/_assets/v11/c6a6d8ef49bca43f708aa852692942c45ec950d4.png' AS image_url, 1 AS sort_order UNION ALL
-  SELECT 'stari-most', 'https://raft-blast-61784561.figma.site/_assets/v11/ba75252bab2b1c510987b74837770f7bc8a6b2d4.png', 2 UNION ALL
-  SELECT 'kujundziluk', 'https://raft-blast-61784561.figma.site/_assets/v11/864afe00e41e2fa20a5aa546e15cb807e0f81384.png', 1 UNION ALL
-  SELECT 'kujundziluk', 'https://raft-blast-61784561.figma.site/_assets/v11/7536d7b60a1fce482cf6edf3f0bffd3bad5d0f8a.png', 2 UNION ALL
-  SELECT 'koski-suite', 'https://raft-blast-61784561.figma.site/_assets/v11/8a7f8af50e0ce92ec2e228e7b0b4112178c51cf1.png', 1 UNION ALL
-  SELECT 'koski-suite', 'https://raft-blast-61784561.figma.site/_assets/v11/392db6a6a6b98e868bd7f8d3f55bb719d51e5028.png', 2 UNION ALL
-  SELECT 'kajtaz-villa', 'https://raft-blast-61784561.figma.site/_assets/v11/ba75252bab2b1c510987b74837770f7bc8a6b2d4.png', 1 UNION ALL
-  SELECT 'kajtaz-villa', 'https://raft-blast-61784561.figma.site/_assets/v11/864afe00e41e2fa20a5aa546e15cb807e0f81384.png', 2 UNION ALL
-  SELECT 'neretva-studio', 'https://raft-blast-61784561.figma.site/_assets/v11/16b5007d9c93971e26ffe4e0e3e37946f6bd538c.png', 1 UNION ALL
-  SELECT 'neretva-studio', 'https://raft-blast-61784561.figma.site/_assets/v11/c6a6d8ef49bca43f708aa852692942c45ec950d4.png', 2
+  SELECT 'malecon-terrace' AS code, 'assets/suites/malecon_terrace.jpg' AS image_url, 1 AS sort_order UNION ALL
+  SELECT 'malecon-terrace', 'assets/hero/noche-rooftop.jpg', 2 UNION ALL
+  SELECT 'habana-vieja', 'assets/suites/habana_vieja_loft.jpg', 1 UNION ALL
+  SELECT 'habana-vieja', 'assets/hero/noche-street.jpg', 2 UNION ALL
+  SELECT 'capitolio-penthouse', 'assets/suites/capitolio_penthouse.jpg', 1 UNION ALL
+  SELECT 'capitolio-penthouse', 'assets/hero/noche-sky.jpg', 2 UNION ALL
+  SELECT 'prado-courtyard', 'assets/suites/prado_courtyard.jpg', 1 UNION ALL
+  SELECT 'prado-courtyard', 'assets/hero/noche-rooftop.jpg', 2 UNION ALL
+  SELECT 'vedado-studio', 'assets/suites/vedado_studio.jpg', 1 UNION ALL
+  SELECT 'vedado-studio', 'assets/hero/noche-street.jpg', 2
 ) i ON i.`code` = s.`suite_code`
 WHERE NOT EXISTS (
   SELECT 1 FROM `suite_images` si WHERE si.`suite_id` = s.`id`

@@ -37,7 +37,7 @@ function sendConfirmationToRelay(string $recipient, string $subject, string $htm
 
     $configuredSender = trim((string) ini_get('sendmail_from'));
     $sender = filter_var($configuredSender, FILTER_VALIDATE_EMAIL)
-        ? $configuredSender : 'concierge@mostar-sanctuary.ba';
+        ? $configuredSender : 'concierge@nocheviva.cu';
 
     $host = trim((string) (ini_get('SMTP') ?: '127.0.0.1'), '[]');
     $port = (int) ini_get('smtp_port');

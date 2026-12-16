@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 
 const ADMIN_SESSION_MAX_AGE = 86400;
-const ORIGINAL_SUITE_CODES = ['stari-most', 'kujundziluk', 'koski-suite', 'kajtaz-villa', 'neretva-studio'];
+const ORIGINAL_SUITE_CODES = ['malecon-terrace', 'habana-vieja', 'capitolio-penthouse', 'prado-courtyard', 'vedado-studio'];
 
 $adminCookieOptions = [
     'path'     => '/',
@@ -121,6 +121,45 @@ function ensureAdminSchema(PDO $pdo): void
         ");
     }
 
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `payments` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `booking_id` INT UNSIGNED NOT NULL,
+          `admin_id` INT UNSIGNED NULL DEFAULT NULL,
+          `entry_type` ENUM('Payment', 'Refund') NOT NULL DEFAULT 'Payment',
+          `amount` DECIMAL(10, 2) NOT NULL,
+          `method` ENUM('Cash', 'Card', 'Bank Transfer', 'Online') NOT NULL DEFAULT 'Card',
+          `reference_no` VARCHAR(80) NOT NULL DEFAULT '',
+          `notes` VARCHAR(255) NOT NULL DEFAULT '',
+          `paid_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_payments_booking` (`booking_id`),
+          KEY `idx_payments_admin` (`admin_id`),
+          KEY `idx_payments_paid_at` (`paid_at`),
+          CONSTRAINT `fk_payments_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON UPDATE CASCADE ON DELETE CASCADE,
+          CONSTRAINT `fk_payments_admin` FOREIGN KEY (`admin_id`) REFERENCES `admin_users` (`id`) ON UPDATE CASCADE ON DELETE SET NULL,
+          CONSTRAINT `chk_payments_amount` CHECK (`amount` > 0)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `suite_blocks` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `suite_code` VARCHAR(40) NOT NULL,
+          `admin_id` INT UNSIGNED NULL DEFAULT NULL,
+          `start_date` DATE NOT NULL,
+          `end_date` DATE NOT NULL,
+          `reason` VARCHAR(160) NOT NULL DEFAULT 'Scheduled maintenance',
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_suite_blocks_suite_dates` (`suite_code`, `start_date`, `end_date`),
+          KEY `idx_suite_blocks_admin` (`admin_id`),
+          CONSTRAINT `fk_suite_blocks_suite` FOREIGN KEY (`suite_code`) REFERENCES `suites` (`suite_code`) ON UPDATE CASCADE ON DELETE CASCADE,
+          CONSTRAINT `fk_suite_blocks_admin` FOREIGN KEY (`admin_id`) REFERENCES `admin_users` (`id`) ON UPDATE CASCADE ON DELETE SET NULL,
+          CONSTRAINT `chk_suite_blocks_dates` CHECK (`end_date` > `start_date`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
     $bootstrapHash = getenv('MOSTAR_INITIAL_ADMIN_PASSWORD_HASH') ?: '';
     if (password_get_info($bootstrapHash)['algoName'] !== 'unknown') {
         $seedAdmin = $pdo->prepare(
@@ -183,13 +222,13 @@ function generateBookingRef(PDO $pdo): string
 {
     $checkStmt = $pdo->prepare('SELECT id FROM bookings WHERE booking_ref = :ref LIMIT 1');
     for ($attempt = 0; $attempt < 20; $attempt++) {
-        $candidate = 'MST-' . random_int(1000, 9999);
+        $candidate = 'NV-' . random_int(1000, 9999);
         $checkStmt->execute([':ref' => $candidate]);
         if (!$checkStmt->fetch()) {
             return $candidate;
         }
     }
-    return 'MST-' . strtoupper(bin2hex(random_bytes(3)));
+    return 'NV-' . strtoupper(bin2hex(random_bytes(3)));
 }
 
 function validateAdminBookingInput(array $input): array
@@ -348,6 +387,32 @@ function rejectAdminBookingConflict(PDO $pdo, array $suiteCodes, string $checkIn
             ),
         ]);
     }
+
+    $blockStmt = $pdo->prepare("
+        SELECT sb.suite_code, sb.start_date, sb.end_date, sb.reason, COALESCE(s.name, sb.suite_code) AS suite_name
+        FROM suite_blocks sb
+        LEFT JOIN suites s ON s.suite_code = sb.suite_code
+        WHERE sb.suite_code IN ({$placeholders})
+          AND sb.start_date < ?
+          AND sb.end_date > ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $blockStmt->execute(array_merge($suiteCodes, [$checkOut, $checkIn]));
+    $blockConflict = $blockStmt->fetch();
+    if ($blockConflict) {
+        $pdo->rollBack();
+        respondJson(409, [
+            'ok'    => false,
+            'error' => sprintf(
+                '%s is blocked for maintenance from %s to %s (%s).',
+                $blockConflict['suite_name'],
+                $blockConflict['start_date'],
+                $blockConflict['end_date'],
+                $blockConflict['reason']
+            ),
+        ]);
+    }
 }
 
 function loadAdminBookingSuiteCodes(PDO $pdo, int $bookingId, string $primarySuite = '', bool $lock = false): array
@@ -449,8 +514,8 @@ function attachItemsToBookingRows(array $rows, array $itemsByBookingId, array $s
         $items = $itemsByBookingId[$bId] ?? [];
         $row['items']        = $items;
         $names               = array_map(static fn(array $i): string => (string) $i['suite_name'], $items);
-        $row['suite_name']   = count($names) > 0 ? implode(' + ', $names) : 'Heritage Suite';
-        $row['suite_code']   = $items[0]['suite_code'] ?? 'stari-most';
+        $row['suite_name']   = count($names) > 0 ? implode(' + ', $names) : 'Noche Viva Suite';
+        $row['suite_code']   = $items[0]['suite_code'] ?? 'malecon-terrace';
         $row['nightly_rate'] = array_sum(array_map(static fn(array $i): float => (float) $i['nightly_rate'], $items));
     }
     unset($row);
@@ -864,6 +929,80 @@ function fetchPortalState(
     ");
     $logs = $logsStmt->fetchAll();
 
+    // 7. Attach 3NF Payment Ledger Summaries to bookings
+    $paymentsByBooking = [];
+    if (count($bookings) > 0) {
+        $bIds = array_map(static fn(array $r): int => (int) $r['id'], $bookings);
+        $pPh = implode(',', array_fill(0, count($bIds), '?'));
+        $pStmt = $pdo->prepare("
+            SELECT p.id, p.booking_id, p.entry_type, p.amount, p.method, p.reference_no, p.notes, p.paid_at,
+                   COALESCE(a.full_name, 'Staff') AS recorded_by
+            FROM payments p
+            LEFT JOIN admin_users a ON a.id = p.admin_id
+            WHERE p.booking_id IN ({$pPh})
+            ORDER BY p.paid_at DESC, p.id DESC
+        ");
+        $pStmt->execute($bIds);
+        foreach ($pStmt->fetchAll() as $pRow) {
+            $bId = (int) $pRow['booking_id'];
+            $pRow['id'] = (int) $pRow['id'];
+            $pRow['booking_id'] = $bId;
+            $pRow['amount'] = round((float) $pRow['amount'], 2);
+            $paymentsByBooking[$bId][] = $pRow;
+        }
+    }
+    foreach ($bookings as &$bRow) {
+        $bId = (int) $bRow['id'];
+        $pRows = $paymentsByBooking[$bId] ?? [];
+        $grossPaid = 0.0;
+        $grossRefunded = 0.0;
+        foreach ($pRows as $pr) {
+            if (($pr['entry_type'] ?? 'Payment') === 'Refund') {
+                $grossRefunded = round($grossRefunded + (float) $pr['amount'], 2);
+            } else {
+                $grossPaid = round($grossPaid + (float) $pr['amount'], 2);
+            }
+        }
+        $netPaid = round(max(0.0, $grossPaid - $grossRefunded), 2);
+        $totalPrice = round((float) ($bRow['total_price'] ?? 0), 2);
+        $balanceDue = round(max(0.0, $totalPrice - $netPaid), 2);
+        if ($grossPaid > 0 && $netPaid <= 0.005 && $grossRefunded > 0) {
+            $payStatus = 'Refunded';
+        } elseif ($totalPrice > 0 && $balanceDue <= 0.005) {
+            $payStatus = 'Paid';
+        } elseif ($netPaid > 0.005) {
+            $payStatus = 'Partial';
+        } else {
+            $payStatus = 'Unpaid';
+        }
+        $bRow['payments']       = $pRows;
+        $bRow['amount_paid']    = $netPaid;
+        $bRow['balance_due']    = $balanceDue;
+        $bRow['payment_status'] = $payStatus;
+    }
+    unset($bRow);
+
+    $collectedRow = $pdo->query("
+        SELECT COALESCE(SUM(CASE WHEN p.entry_type = 'Payment' THEN p.amount ELSE -p.amount END), 0) AS collected
+        FROM payments p
+        INNER JOIN bookings b ON b.id = p.booking_id
+        WHERE b.status != 'Cancelled'
+    ")->fetch();
+    $collectedRevenue = round(max(0.0, (float) ($collectedRow['collected'] ?? 0)), 2);
+    $outstandingBalance = round(max(0.0, (float) ($kpiRow['gross_revenue'] ?? 0) - $collectedRevenue), 2);
+
+    // 8. Date-Range Maintenance Blocks (`suite_blocks`)
+    $blocksStmt = $pdo->query("
+        SELECT sb.id, sb.suite_code, sb.start_date, sb.end_date, sb.reason, sb.created_at,
+               COALESCE(s.name, sb.suite_code) AS suite_name,
+               COALESCE(a.full_name, 'Staff') AS created_by
+        FROM suite_blocks sb
+        LEFT JOIN suites s ON s.suite_code = sb.suite_code
+        LEFT JOIN admin_users a ON a.id = sb.admin_id
+        ORDER BY sb.start_date ASC, sb.id DESC
+    ");
+    $suiteBlocks = $blocksStmt->fetchAll();
+
     return [
         'ok'               => true,
         'authenticated'    => true,
@@ -871,13 +1010,15 @@ function fetchPortalState(
         'admin'            => $admin,
         'server_date'      => $businessDate,
         'kpis'             => [
-            'gross_revenue'    => (float) ($kpiRow['gross_revenue'] ?? 0),
-            'active_bookings'  => (int) ($kpiRow['active_bookings'] ?? 0),
-            'occupied_suites'  => $occupiedSuites,
-            'total_suites'     => $totalSuites,
-            'occupancy_rate'   => $occupancyRate,
-            'pending_requests' => (int) ($kpiRow['pending_requests'] ?? 0),
-            'status_counts'    => [
+            'gross_revenue'       => (float) ($kpiRow['gross_revenue'] ?? 0),
+            'collected_revenue'   => $collectedRevenue,
+            'outstanding_balance' => $outstandingBalance,
+            'active_bookings'     => (int) ($kpiRow['active_bookings'] ?? 0),
+            'occupied_suites'     => $occupiedSuites,
+            'total_suites'        => $totalSuites,
+            'occupancy_rate'      => $occupancyRate,
+            'pending_requests'    => (int) ($kpiRow['pending_requests'] ?? 0),
+            'status_counts'       => [
                 'All'         => (int) ($kpiRow['total_bookings'] ?? 0),
                 'Confirmed'   => (int) ($kpiRow['confirmed_count'] ?? 0),
                 'Checked-In'  => (int) ($kpiRow['checked_in_count'] ?? 0),
@@ -890,6 +1031,7 @@ function fetchPortalState(
         'today_departures' => $todayDepartures,
         'bookings'         => $bookings,
         'suites'           => $suites,
+        'suite_blocks'     => $suiteBlocks,
         'guests'           => $guests,
         'logs'             => $logs,
     ];
@@ -1019,6 +1161,66 @@ try {
 
     if ($method === 'GET' && in_array($action, ['dashboard', 'state', 'list'], true)) {
         respondJson(200, fetchPortalState($pdo, $admin, $_GET));
+    }
+
+    // Action: Export Filtered Reservations & Payment Balances to CSV (OWASP formula-injection safe)
+    if ($method === 'GET' && $action === 'export_csv') {
+        $portalState = fetchPortalState($pdo, $admin, $_GET);
+        $csvEscape = static function ($value): string {
+            $str = (string) $value;
+            if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str) === 1) {
+                $str = "'" . $str;
+            }
+            return $str;
+        };
+
+        $filename = 'noche-viva-bookings-' . date('Y-m-d') . '.csv';
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+
+        $out = fopen('php://output', 'wb');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, [
+            'Booking Ref',
+            'Guest Name',
+            'Email',
+            'Phone',
+            'Suites',
+            'Check-In',
+            'Check-Out',
+            'Nights',
+            'Guests',
+            'Status',
+            'Total Price (EUR)',
+            'Amount Paid (EUR)',
+            'Balance Due (EUR)',
+            'Payment Status',
+            'Created At',
+        ]);
+
+        foreach ($portalState['bookings'] as $b) {
+            fputcsv($out, [
+                $csvEscape($b['booking_ref'] ?? ''),
+                $csvEscape($b['guest_name'] ?? ''),
+                $csvEscape($b['guest_email'] ?? ''),
+                $csvEscape($b['guest_phone'] ?? ''),
+                $csvEscape($b['suite_name'] ?? ''),
+                $csvEscape($b['check_in'] ?? ''),
+                $csvEscape($b['check_out'] ?? ''),
+                (int) ($b['total_nights'] ?? 1),
+                (int) ($b['total_guests'] ?? 1),
+                $csvEscape($b['status'] ?? ''),
+                number_format((float) ($b['total_price'] ?? 0), 2, '.', ''),
+                number_format((float) ($b['amount_paid'] ?? 0), 2, '.', ''),
+                number_format((float) ($b['balance_due'] ?? 0), 2, '.', ''),
+                $csvEscape($b['payment_status'] ?? 'Unpaid'),
+                $csvEscape($b['created_at'] ?? ''),
+            ]);
+        }
+        fclose($out);
+        exit;
     }
 
     // All state-mutating operations must use POST and pass CSRF validation
@@ -1351,12 +1553,12 @@ try {
     if ($action === 'create_suite') {
         $name        = trim(strip_tags((string) ($body['name'] ?? '')));
         $rawCode     = trim((string) ($body['suite_code'] ?? ''));
-        $wing        = trim(strip_tags((string) ($body['wing'] ?? 'Heritage Wing')));
+        $wing        = trim(strip_tags((string) ($body['wing'] ?? 'Old Quarter')));
         $description = trim(strip_tags((string) ($body['description'] ?? '')));
         $nightlyRate = isset($body['nightly_rate']) ? round((float) $body['nightly_rate'], 2) : 0.0;
         $maxGuests   = isset($body['max_guests']) ? (int) $body['max_guests'] : 4;
         $amenities   = trim(strip_tags((string) ($body['amenities'] ?? '')));
-        $photoUrl    = trim((string) ($body['photo_url'] ?? 'assets/suites/stari_most_suite.jpg'));
+        $photoUrl    = trim((string) ($body['photo_url'] ?? 'assets/suites/malecon_terrace.jpg'));
         $pinIconUrl  = trim((string) ($body['pin_icon_url'] ?? 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png'));
         $isAvailable = isset($body['is_available']) ? ((int) $body['is_available'] === 1 ? 1 : 0) : 1;
 
@@ -1377,7 +1579,7 @@ try {
         }
 
         if ($wing === '') {
-            $wing = 'Heritage Wing';
+            $wing = 'Old Quarter';
         }
         $wing = mb_substr($wing, 0, 40);
 
@@ -1394,12 +1596,12 @@ try {
         }
 
         if ($amenities === '') {
-            $amenities = 'Riverfront Heritage Terrace,Artisan Bosnian Breakfast,Handcrafted Ottoman Interior,Private Concierge';
+            $amenities = 'Candlelit Colonial Balcony,Artisan Cuban Breakfast,Restored Mahogany Interior,Night Concierge';
         }
         $amenities = mb_substr($amenities, 0, 500);
 
         if ($photoUrl === '' || (!preg_match('/^assets\/[a-zA-Z0-9_\/\.-]+$/', $photoUrl) && !filter_var($photoUrl, FILTER_VALIDATE_URL))) {
-            $photoUrl = 'assets/suites/stari_most_suite.jpg';
+            $photoUrl = 'assets/suites/malecon_terrace.jpg';
         }
         if ($pinIconUrl === '' || !filter_var($pinIconUrl, FILTER_VALIDATE_URL)) {
             $pinIconUrl = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260730_230438_d526b8b6-8a2e-4e3b-9993-3908acae03a7.png';
@@ -1643,6 +1845,223 @@ try {
 
         $state            = fetchPortalAfterWrite($pdo, $admin, $_GET);
         $state['message'] = sprintf('%s updated (€%.2f/nt · %s).', $suite['name'], $newRate, $newAvail === 1 ? 'Available' : 'Maintenance');
+        respondJson(200, $state);
+    }
+
+    // Action: Record Payment or Refund Entry (3NF `payments` ledger with FOR UPDATE balance lock)
+    if ($action === 'record_payment') {
+        $bookingId = (int) ($body['booking_id'] ?? 0);
+        $entryType = trim((string) ($body['entry_type'] ?? 'Payment'));
+        $methodVal = trim((string) ($body['method'] ?? 'Card'));
+        $amountRaw = $body['amount'] ?? null;
+        $refNo     = mb_substr(trim((string) ($body['reference_no'] ?? '')), 0, 80);
+        $notes     = mb_substr(trim((string) ($body['notes'] ?? '')), 0, 255);
+
+        if ($bookingId <= 0) {
+            respondJson(422, ['ok' => false, 'error' => 'Valid booking ID is required.']);
+        }
+        if (!in_array($entryType, ['Payment', 'Refund'], true)) {
+            respondJson(422, ['ok' => false, 'error' => 'Entry type must be Payment or Refund.']);
+        }
+        if (!in_array($methodVal, ['Cash', 'Card', 'Bank Transfer', 'Online'], true)) {
+            respondJson(422, ['ok' => false, 'error' => 'Choose a valid payment method.']);
+        }
+        if (!is_numeric($amountRaw) || !is_finite((float) $amountRaw)) {
+            respondJson(422, ['ok' => false, 'error' => 'Enter a valid payment amount.']);
+        }
+        $amount = round((float) $amountRaw, 2);
+        if ($amount <= 0 || $amount > 100000) {
+            respondJson(422, ['ok' => false, 'error' => 'Amount must be greater than €0.00.']);
+        }
+
+        $pdo->beginTransaction();
+        $bStmt = $pdo->prepare('SELECT id, booking_ref, total_price, status FROM bookings WHERE id = :id FOR UPDATE');
+        $bStmt->execute([':id' => $bookingId]);
+        $booking = $bStmt->fetch();
+        if (!$booking) {
+            $pdo->rollBack();
+            respondJson(404, ['ok' => false, 'error' => 'Reservation not found.']);
+        }
+
+        $sumStmt = $pdo->prepare("
+            SELECT COALESCE(SUM(CASE WHEN entry_type = 'Payment' THEN amount ELSE -amount END), 0) AS net_paid
+            FROM payments
+            WHERE booking_id = :id
+            FOR UPDATE
+        ");
+        $sumStmt->execute([':id' => $bookingId]);
+        $netPaid = round((float) ($sumStmt->fetchColumn() ?: 0), 2);
+        $totalPrice = round((float) $booking['total_price'], 2);
+
+        if ($entryType === 'Payment' && ($netPaid + $amount) > ($totalPrice + 0.005)) {
+            $pdo->rollBack();
+            $remaining = round(max(0.0, $totalPrice - $netPaid), 2);
+            respondJson(422, [
+                'ok'    => false,
+                'error' => sprintf('Payment exceeds remaining balance (€%.2f due).', $remaining),
+            ]);
+        }
+        if ($entryType === 'Refund' && $amount > ($netPaid + 0.005)) {
+            $pdo->rollBack();
+            respondJson(422, [
+                'ok'    => false,
+                'error' => sprintf('Refund cannot exceed net amount paid (€%.2f).', $netPaid),
+            ]);
+        }
+
+        $ins = $pdo->prepare('
+            INSERT INTO payments (booking_id, admin_id, entry_type, amount, method, reference_no, notes)
+            VALUES (:booking_id, :admin_id, :entry_type, :amount, :method, :ref, :notes)
+        ');
+        $ins->execute([
+            ':booking_id' => $bookingId,
+            ':admin_id'   => (int) $admin['id'],
+            ':entry_type' => $entryType,
+            ':amount'     => $amount,
+            ':method'     => $methodVal,
+            ':ref'        => $refNo,
+            ':notes'      => $notes,
+        ]);
+
+        insertAuditLog(
+            $pdo,
+            (string) $booking['booking_ref'],
+            $entryType === 'Refund' ? 'Refund Recorded' : 'Payment Recorded',
+            sprintf('%s €%.2f via %s%s.', $entryType, $amount, $methodVal, $refNo !== '' ? " (Ref: {$refNo})" : ''),
+            $bookingId,
+            (int) $admin['id']
+        );
+        $pdo->commit();
+
+        $state = fetchPortalAfterWrite($pdo, $admin, $_GET);
+        $state['message'] = sprintf('%s of €%.2f recorded for %s.', $entryType, $amount, $booking['booking_ref']);
+        respondJson(201, $state);
+    }
+
+    // Action: Delete Payment Entry
+    if ($action === 'delete_payment') {
+        $paymentId = (int) ($body['payment_id'] ?? 0);
+        if ($paymentId <= 0) {
+            respondJson(422, ['ok' => false, 'error' => 'Valid payment ID is required.']);
+        }
+
+        $pdo->beginTransaction();
+        $pStmt = $pdo->prepare('
+            SELECT p.id, p.booking_id, p.entry_type, p.amount, p.method, b.booking_ref
+            FROM payments p
+            INNER JOIN bookings b ON b.id = p.booking_id
+            WHERE p.id = :id
+            FOR UPDATE
+        ');
+        $pStmt->execute([':id' => $paymentId]);
+        $pRow = $pStmt->fetch();
+        if (!$pRow) {
+            $pdo->rollBack();
+            respondJson(404, ['ok' => false, 'error' => 'Payment entry not found.']);
+        }
+
+        $pdo->prepare('DELETE FROM payments WHERE id = :id')->execute([':id' => $paymentId]);
+        insertAuditLog(
+            $pdo,
+            (string) $pRow['booking_ref'],
+            'Payment Entry Voided',
+            sprintf('Removed %s of €%.2f (%s).', $pRow['entry_type'], (float) $pRow['amount'], $pRow['method']),
+            (int) $pRow['booking_id'],
+            (int) $admin['id']
+        );
+        $pdo->commit();
+
+        $state = fetchPortalAfterWrite($pdo, $admin, $_GET);
+        $state['message'] = sprintf('Removed %s entry (€%.2f).', strtolower((string) $pRow['entry_type']), (float) $pRow['amount']);
+        respondJson(200, $state);
+    }
+
+    // Action: Create Date-Range Maintenance Block (`suite_blocks` with canonical lock order)
+    if ($action === 'create_suite_block') {
+        $suiteCode = trim((string) ($body['suite_code'] ?? ''));
+        $startDate = trim((string) ($body['start_date'] ?? ''));
+        $endDate   = trim((string) ($body['end_date'] ?? ''));
+        $reason    = mb_substr(trim((string) ($body['reason'] ?? 'Scheduled maintenance')), 0, 160);
+        if ($reason === '') {
+            $reason = 'Scheduled maintenance';
+        }
+
+        $startObj = DateTimeImmutable::createFromFormat('Y-m-d', $startDate);
+        $endObj   = DateTimeImmutable::createFromFormat('Y-m-d', $endDate);
+        if ($suiteCode === '' || !$startObj || !$endObj || $startObj->format('Y-m-d') !== $startDate || $endObj->format('Y-m-d') !== $endDate) {
+            respondJson(422, ['ok' => false, 'error' => 'Select a suite and valid YYYY-MM-DD start and end dates.']);
+        }
+        if ($endObj <= $startObj) {
+            respondJson(422, ['ok' => false, 'error' => 'Block end date must be after start date.']);
+        }
+
+        $pdo->beginTransaction();
+        $lockedSuites = lockAdminSuitesInTransaction($pdo, [$suiteCode]);
+        $suite = $lockedSuites[$suiteCode];
+        rejectAdminBookingConflict($pdo, [$suiteCode], $startDate, $endDate, 0);
+
+        $ins = $pdo->prepare('
+            INSERT INTO suite_blocks (suite_code, admin_id, start_date, end_date, reason)
+            VALUES (:code, :admin_id, :start_date, :end_date, :reason)
+        ');
+        $ins->execute([
+            ':code'       => $suiteCode,
+            ':admin_id'   => (int) $admin['id'],
+            ':start_date' => $startDate,
+            ':end_date'   => $endDate,
+            ':reason'     => $reason,
+        ]);
+
+        insertAuditLog(
+            $pdo,
+            strtoupper($suiteCode),
+            'Suite Dates Blocked',
+            sprintf('%s blocked %s to %s (%s).', $suite['name'], $startDate, $endDate, $reason),
+            null,
+            (int) $admin['id']
+        );
+        $pdo->commit();
+
+        $state = fetchPortalAfterWrite($pdo, $admin, $_GET);
+        $state['message'] = sprintf('%s blocked from %s to %s.', $suite['name'], $startDate, $endDate);
+        respondJson(201, $state);
+    }
+
+    // Action: Remove Date-Range Maintenance Block
+    if ($action === 'delete_suite_block') {
+        $blockId = (int) ($body['block_id'] ?? 0);
+        if ($blockId <= 0) {
+            respondJson(422, ['ok' => false, 'error' => 'Valid maintenance block ID is required.']);
+        }
+
+        $pdo->beginTransaction();
+        $bStmt = $pdo->prepare('
+            SELECT sb.id, sb.suite_code, sb.start_date, sb.end_date, sb.reason, COALESCE(s.name, sb.suite_code) AS suite_name
+            FROM suite_blocks sb
+            LEFT JOIN suites s ON s.suite_code = sb.suite_code
+            WHERE sb.id = :id
+            FOR UPDATE
+        ');
+        $bStmt->execute([':id' => $blockId]);
+        $block = $bStmt->fetch();
+        if (!$block) {
+            $pdo->rollBack();
+            respondJson(404, ['ok' => false, 'error' => 'Maintenance block not found.']);
+        }
+
+        $pdo->prepare('DELETE FROM suite_blocks WHERE id = :id')->execute([':id' => $blockId]);
+        insertAuditLog(
+            $pdo,
+            strtoupper((string) $block['suite_code']),
+            'Suite Block Removed',
+            sprintf('Unblocked %s (%s to %s).', $block['suite_name'], $block['start_date'], $block['end_date']),
+            null,
+            (int) $admin['id']
+        );
+        $pdo->commit();
+
+        $state = fetchPortalAfterWrite($pdo, $admin, $_GET);
+        $state['message'] = sprintf('Maintenance block removed for %s.', $block['suite_name']);
         respondJson(200, $state);
     }
 

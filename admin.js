@@ -25,13 +25,14 @@
   };
 
   const LOCAL_SUITE_PHOTOS = new Map([
-    ["stari-most", "assets/suites/stari_most_suite.jpg"],
-    ["kujundziluk", "assets/suites/kujundziluk_loft.jpg"],
-    ["koski-suite", "assets/suites/koski_suite.jpg"],
-    ["kajtaz-villa", "assets/suites/kajtaz_villa.jpg"],
-    ["neretva-studio", "assets/suites/neretva_studio.jpg"],
+    ["malecon-terrace", "assets/suites/malecon_terrace.jpg"],
+    ["habana-vieja", "assets/suites/habana_vieja_loft.jpg"],
+    ["capitolio-penthouse", "assets/suites/capitolio_penthouse.jpg"],
+    ["prado-courtyard", "assets/suites/prado_courtyard.jpg"],
+    ["vedado-studio", "assets/suites/vedado_studio.jpg"],
   ]);
-  const SIDEBAR_STORAGE_KEY = "mostar_staff_sidebar_pinned";
+  const SIDEBAR_STORAGE_KEY = "nocheviva_staff_sidebar_pinned";
+  const THEME_STORAGE_KEY = "nocheviva_admin_theme";
 
   const state = {
     csrfToken: "",
@@ -93,6 +94,8 @@
   const adminNameEl = document.getElementById("admin-user-name");
   const adminRoleEl = document.getElementById("admin-user-role");
   const adminAvatarEl = document.getElementById("admin-avatar");
+  const themeToggleBtn = document.getElementById("admin-theme-toggle");
+  const themeLabelEl = document.getElementById("admin-theme-label");
   const logoutBtn = document.getElementById("admin-logout-btn");
 
   const navResCount = document.getElementById("nav-reservations-count");
@@ -245,11 +248,11 @@
     const found = state.suites.find((s) => s.suite_code === suiteCode);
     if (found) return Number(found.nightly_rate);
     const defaults = {
-      "stari-most": 240,
-      kujundziluk: 185,
-      "koski-suite": 310,
-      "kajtaz-villa": 275,
-      "neretva-studio": 150,
+      "malecon-terrace": 240,
+      "habana-vieja": 185,
+      "capitolio-penthouse": 310,
+      "prado-courtyard": 275,
+      "vedado-studio": 150,
     };
     return defaults[suiteCode] || 240;
   }
@@ -493,6 +496,7 @@
     if (Array.isArray(data.today_departures)) state.todayDepartures = data.today_departures;
     if (Array.isArray(data.bookings)) state.bookings = data.bookings;
     if (Array.isArray(data.suites)) state.suites = data.suites;
+    if (Array.isArray(data.suite_blocks)) state.suiteBlocks = data.suite_blocks;
     if (Array.isArray(data.guests)) state.guests = data.guests;
     if (Array.isArray(data.logs)) state.logs = data.logs;
 
@@ -521,6 +525,7 @@
     renderedReservationQuery = Array.isArray(data.bookings) ? query : null;
     updateCsvExportAvailability();
     renderSuites();
+    renderSuiteBlocks();
     renderGuests();
     renderLogs();
 
@@ -531,6 +536,9 @@
     if (editDrawer && !editDrawer.hidden) {
       renderAdminSuiteTray(editSuitesTray, editTrayBadge, editTray, { allowMaintenance: true });
       updateEditFolioPreview();
+      const currentEditId = Number(editBookingId?.value || 0);
+      const refreshed = state.bookings.find((b) => Number(b.id) === currentEditId);
+      if (refreshed) renderDrawerPayments(refreshed);
     }
   }
 
@@ -836,7 +844,10 @@
             </td>
             <td role="cell" class="tabular" data-label="Folio (€)">
               <span class="cell-primary">${formatEuro(b.total_price)}</span>
-              <span class="cell-secondary">€${Number(b.nightly_rate).toFixed(0)}/nt</span>
+              <span class="cell-secondary">
+                <span class="pay-status-badge" data-pay-status="${escapeHtml(b.payment_status || "Unpaid")}">${escapeHtml(b.payment_status || "Unpaid")}</span>
+                ${Number(b.amount_paid || 0) > 0 ? ` · ${formatEuro(b.amount_paid)} paid` : ""}
+              </span>
             </td>
             <td role="cell" data-label="Status">
               <span class="status-badge" data-status="${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
@@ -1475,14 +1486,97 @@
       }));
     } else {
       editTray = [{
-        suite_code: record.suite_code || "stari-most",
+        suite_code: record.suite_code || "malecon-terrace",
         guests_allocated: Math.max(1, Number(record.guests || 2)),
       }];
     }
 
     renderAdminSuiteTray(editSuitesTray, editTrayBadge, editTray, { allowMaintenance: true });
     updateEditFolioPreview();
+    renderDrawerPayments(record);
     openOverlay(editDrawer, opener, editGuestName);
+  }
+
+  function renderDrawerPayments(record) {
+    const statusBadge = document.getElementById("drawer-pay-status");
+    const totalEl = document.getElementById("drawer-pay-total");
+    const paidEl = document.getElementById("drawer-pay-paid");
+    const balEl = document.getElementById("drawer-pay-balance");
+    const listEl = document.getElementById("drawer-payments-list");
+    const amountInput = document.getElementById("pay-amount");
+    const errEl = document.getElementById("drawer-pay-error");
+    if (!listEl) return;
+
+    const payStatus = record.payment_status || "Unpaid";
+    const total = Number(record.total_price || 0);
+    const paid = Number(record.amount_paid || 0);
+    const bal = Number(record.balance_due ?? Math.max(0, total - paid));
+
+    if (statusBadge) {
+      statusBadge.textContent = payStatus;
+      statusBadge.dataset.payStatus = payStatus;
+    }
+    if (totalEl) totalEl.textContent = formatEuro(total);
+    if (paidEl) paidEl.textContent = formatEuro(paid);
+    if (balEl) balEl.textContent = formatEuro(bal);
+    if (amountInput) amountInput.value = bal > 0 ? bal.toFixed(2) : "";
+    if (errEl) setFormError(errEl, "");
+
+    const rows = Array.isArray(record.payments) ? record.payments : [];
+    if (!rows.length) {
+      listEl.innerHTML = `<li class="drawer-pay-empty">No payments recorded yet.</li>`;
+      return;
+    }
+    listEl.innerHTML = rows
+      .map((p) => {
+        const isRefund = p.entry_type === "Refund";
+        const sign = isRefund ? "−" : "+";
+        const refPart = p.reference_no ? ` · ${escapeHtml(p.reference_no)}` : "";
+        return `
+          <li class="drawer-pay-row">
+            <div>
+              <strong class="tabular ${isRefund ? "is-refund" : ""}">${sign}${formatEuro(p.amount)}</strong>
+              <span class="drawer-pay-meta">${escapeHtml(p.entry_type)} · ${escapeHtml(p.method)}${refPart}</span>
+            </div>
+            <button class="btn-action-sm" type="button" data-delete-payment="${Number(p.id)}">Void</button>
+          </li>
+        `;
+      })
+      .join("");
+  }
+
+  function renderSuiteBlocks() {
+    const selectEl = document.getElementById("block-suite-select");
+    const listEl = document.getElementById("suite-blocks-list");
+    const countEl = document.getElementById("suite-blocks-count");
+    if (selectEl && Array.isArray(state.suites)) {
+      const prev = selectEl.value;
+      selectEl.innerHTML = state.suites
+        .map((s) => `<option value="${escapeHtml(s.suite_code)}">${escapeHtml(s.name)}</option>`)
+        .join("");
+      if (prev && state.suites.some((s) => s.suite_code === prev)) {
+        selectEl.value = prev;
+      }
+    }
+    const blocks = Array.isArray(state.suiteBlocks) ? state.suiteBlocks : [];
+    if (countEl) countEl.textContent = `${blocks.length} ${blocks.length === 1 ? "block" : "blocks"}`;
+    if (!listEl) return;
+    if (!blocks.length) {
+      listEl.innerHTML = `<p class="ops-empty">No scheduled maintenance blocks. All active suites follow normal booking availability.</p>`;
+      return;
+    }
+    listEl.innerHTML = blocks
+      .map((blk) => `
+        <div class="suite-block-item">
+          <div>
+            <strong>${escapeHtml(blk.suite_name || blk.suite_code)}</strong>
+            <span class="tabular suite-block-dates">${escapeHtml(blk.start_date)} → ${escapeHtml(blk.end_date)}</span>
+            <span class="suite-block-reason">${escapeHtml(blk.reason || "Scheduled maintenance")}</span>
+          </div>
+          <button class="btn-action-sm" type="button" data-delete-block="${Number(blk.id)}">Remove</button>
+        </div>
+      `)
+      .join("");
   }
 
   function closeEditDrawer() {
@@ -1504,7 +1598,7 @@
     setFormError(addSuiteError, "");
     suiteSlugEditedManually = false;
     if (addSuiteForm) addSuiteForm.reset();
-    if (addSuiteWing) addSuiteWing.value = "Heritage Wing";
+    if (addSuiteWing) addSuiteWing.value = "Old Quarter";
     if (addSuiteRate) addSuiteRate.value = "220";
     if (addSuiteMaxGuests) addSuiteMaxGuests.value = "4";
     if (addSuiteAvail) addSuiteAvail.value = "1";
@@ -1552,12 +1646,12 @@
   function broadcastHotelUpdate(type, payload = {}) {
     try {
       if (type === "suites_updated") {
-        localStorage.setItem("mostar_suites_updated", String(Date.now()));
+        localStorage.setItem("nocheviva_suites_updated", String(Date.now()));
       } else {
-        localStorage.setItem("mostar_reservations_updated", String(Date.now()));
+        localStorage.setItem("nocheviva_reservations_updated", String(Date.now()));
       }
       if (typeof BroadcastChannel !== "undefined") {
-        const bc = new BroadcastChannel("mostar_hotel_channel");
+        const bc = new BroadcastChannel("nocheviva_hotel_channel");
         bc.postMessage({ type, ...payload, timestamp: Date.now() });
         bc.close();
       }
@@ -1659,10 +1753,10 @@
 
     const nameVal = addSuiteName ? addSuiteName.value.trim() : "";
     const codeVal = addSuiteCode ? addSuiteCode.value.trim() : "";
-    const wingVal = addSuiteWing ? addSuiteWing.value.trim() : "Heritage Wing";
+    const wingVal = addSuiteWing ? addSuiteWing.value.trim() : "Old Quarter";
     const rateVal = addSuiteRate ? Number(addSuiteRate.value) : 220;
     const maxVal = addSuiteMaxGuests ? Number(addSuiteMaxGuests.value) : 4;
-    const photoVal = addSuitePhoto ? addSuitePhoto.value : "assets/suites/stari_most_suite.jpg";
+    const photoVal = addSuitePhoto ? addSuitePhoto.value : "assets/suites/malecon_terrace.jpg";
     const availVal = addSuiteAvail ? Number(addSuiteAvail.value) : 1;
     const descVal = addSuiteDesc ? addSuiteDesc.value.trim() : "";
     const amenitiesVal = addSuiteAmenities ? addSuiteAmenities.value.trim() : "";
@@ -1770,59 +1864,25 @@
       return;
     }
 
-    const headers = [
-      "Reference",
-      "Guest Name",
-      "Guest Email",
-      "Guest Phone",
-      "Suite(s)",
-      "Check-In",
-      "Check-Out",
-      "Nights",
-      "Guests",
-      "Total EUR",
-      "Status",
-      "Special Requests",
-    ];
+    const params = new URLSearchParams({ action: "export_csv" });
+    if (state.statusFilter && state.statusFilter !== "All") {
+      params.set("status", state.statusFilter);
+    }
+    if (state.searchQuery) {
+      params.set("q", state.searchQuery);
+    }
+    if (state.suiteFilter) {
+      params.set("suite", state.suiteFilter);
+    }
 
-    const escapeCsvCell = (val) => {
-      const str = String(val ?? "");
-      const safe = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(str) ? `'${str}` : str;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-
-    const rows = state.bookings.map((b) =>
-      [
-        b.booking_ref,
-        b.guest_name,
-        b.guest_email,
-        b.guest_phone || "",
-        formatBookingSuitesLabel(b),
-        b.check_in,
-        b.check_out,
-        b.nights,
-        b.guests,
-        Number(b.total_price).toFixed(2),
-        b.status,
-        b.special_requests || "",
-      ]
-        .map(escapeCsvCell)
-        .join(",")
-    );
-
-    const csvContent = "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows].join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `mostar-reservations-${dateStamp}.csv`;
+    link.href = `admin-api.php?${params.toString()}`;
+    link.download = `noche-viva-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
 
-    showToast(`Exported ${state.bookings.length} reservations to CSV.`);
+    showToast(`Exporting ${state.bookings.length} reservations with folio balances to CSV.`);
   }
 
   // ==========================================
@@ -1852,6 +1912,41 @@
       } else {
         toggleDesktopSidebar();
       }
+    });
+
+    function applyAdminTheme(theme, persist = true) {
+      const normalized = theme === "dark" ? "dark" : "light";
+      document.documentElement.dataset.adminTheme = normalized;
+      if (persist) {
+        try {
+          window.localStorage.setItem(THEME_STORAGE_KEY, normalized);
+        } catch (e) {}
+      }
+      if (themeToggleBtn) {
+        const isDark = normalized === "dark";
+        const nextAction = isDark ? "Switch to light theme" : "Switch to dark theme";
+        themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+        themeToggleBtn.setAttribute("aria-label", nextAction);
+        themeToggleBtn.setAttribute("title", nextAction);
+        if (themeLabelEl) themeLabelEl.textContent = isDark ? "Light theme" : "Dark theme";
+      }
+    }
+
+    applyAdminTheme(
+      document.documentElement.dataset.adminTheme ||
+        (() => {
+          try {
+            return window.localStorage.getItem(THEME_STORAGE_KEY) || "light";
+          } catch (e) {
+            return "light";
+          }
+        })(),
+      false
+    );
+
+    themeToggleBtn?.addEventListener("click", () => {
+      const nextTheme = document.documentElement.dataset.adminTheme === "dark" ? "light" : "dark";
+      applyAdminTheme(nextTheme, true);
     });
 
     if (refreshPortalBtn) {
@@ -2077,6 +2172,125 @@
       exportCsvBtn.addEventListener("click", exportReservationsCsv);
     }
 
+    // Record / Void Payment entries inside Edit Reservation Drawer
+    const recordPaymentBtn = document.getElementById("record-payment-btn");
+    const drawerPaymentsList = document.getElementById("drawer-payments-list");
+    if (recordPaymentBtn) {
+      recordPaymentBtn.addEventListener("click", async () => {
+        const bookingId = Number(editBookingId?.value || 0);
+        const entryType = document.getElementById("pay-entry-type")?.value || "Payment";
+        const method = document.getElementById("pay-method")?.value || "Card";
+        const amount = Number(document.getElementById("pay-amount")?.value || 0);
+        const referenceNo = (document.getElementById("pay-reference")?.value || "").trim();
+        const errEl = document.getElementById("drawer-pay-error");
+        setFormError(errEl, "");
+
+        if (!bookingId || !Number.isFinite(amount) || amount <= 0) {
+          setFormError(errEl, "Enter a valid amount greater than €0.00.");
+          return;
+        }
+        recordPaymentBtn.disabled = true;
+        try {
+          const data = await apiRequest("record_payment", {
+            method: "POST",
+            body: {
+              booking_id: bookingId,
+              entry_type: entryType,
+              method,
+              amount,
+              reference_no: referenceNo,
+            },
+          });
+          hydratePortalState(data, reservationQuery());
+          const refInput = document.getElementById("pay-reference");
+          if (refInput) refInput.value = "";
+          showToast(data.message || "Payment recorded.");
+        } catch (err) {
+          setFormError(errEl, err.message || "Failed to record payment.");
+        } finally {
+          recordPaymentBtn.disabled = false;
+        }
+      });
+    }
+    if (drawerPaymentsList) {
+      drawerPaymentsList.addEventListener("click", async (event) => {
+        const btn = event.target.closest("[data-delete-payment]");
+        if (!btn) return;
+        const paymentId = Number(btn.dataset.deletePayment);
+        if (!paymentId) return;
+        btn.disabled = true;
+        try {
+          const data = await apiRequest("delete_payment", { method: "POST", body: { payment_id: paymentId } });
+          hydratePortalState(data, reservationQuery());
+          showToast(data.message || "Payment entry removed.");
+        } catch (err) {
+          showToast(err.message || "Could not remove payment entry.", true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    // Create / Remove Scheduled Suite Maintenance Blocks
+    const suiteBlockForm = document.getElementById("suite-block-form");
+    const suiteBlocksListEl = document.getElementById("suite-blocks-list");
+    if (suiteBlockForm) {
+      suiteBlockForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const suiteCode = document.getElementById("block-suite-select")?.value || "";
+        const startDate = document.getElementById("block-start-date")?.value || "";
+        const endDate = document.getElementById("block-end-date")?.value || "";
+        const reason = (document.getElementById("block-reason-input")?.value || "").trim();
+        const errEl = document.getElementById("suite-block-error");
+        const submitBtn = document.getElementById("block-submit-btn");
+        setFormError(errEl, "");
+
+        if (!suiteCode || !startDate || !endDate) {
+          setFormError(errEl, "Select a suite, start date, and end date.");
+          return;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const data = await apiRequest("create_suite_block", {
+            method: "POST",
+            body: {
+              suite_code: suiteCode,
+              start_date: startDate,
+              end_date: endDate,
+              reason: reason || "Scheduled maintenance",
+            },
+          });
+          hydratePortalState(data, reservationQuery());
+          suiteBlockForm.reset();
+          const reasonInput = document.getElementById("block-reason-input");
+          if (reasonInput) reasonInput.value = "Scheduled maintenance";
+          showToast(data.message || "Maintenance dates blocked.");
+        } catch (err) {
+          setFormError(errEl, err.message || "Could not block dates.");
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+    if (suiteBlocksListEl) {
+      suiteBlocksListEl.addEventListener("click", async (event) => {
+        const btn = event.target.closest("[data-delete-block]");
+        if (!btn) return;
+        const blockId = Number(btn.dataset.deleteBlock);
+        if (!blockId) return;
+        btn.disabled = true;
+        try {
+          const data = await apiRequest("delete_suite_block", { method: "POST", body: { block_id: blockId } });
+          hydratePortalState(data, reservationQuery());
+          showToast(data.message || "Maintenance block removed.");
+        } catch (err) {
+          showToast(err.message || "Could not remove maintenance block.", true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
     // Guests & Audit Logs Instant Filter
     if (guestSearchInput) {
       guestSearchInput.addEventListener("input", () => {
@@ -2137,7 +2351,7 @@
     // Cross-tab synchronization
     if (typeof BroadcastChannel !== "undefined") {
       try {
-        const adminBc = new BroadcastChannel("mostar_hotel_channel");
+        const adminBc = new BroadcastChannel("nocheviva_hotel_channel");
         adminBc.onmessage = (event) => {
           if (event.data && state.authenticated) {
             loadPortalData().catch((err) => showToast(err.message, true));
@@ -2147,8 +2361,14 @@
     }
 
     window.addEventListener("storage", (event) => {
+      if (event.key === THEME_STORAGE_KEY && (event.newValue === "light" || event.newValue === "dark")) {
+        document.documentElement.dataset.adminTheme = event.newValue;
+        const isDark = event.newValue === "dark";
+        themeToggleBtn?.setAttribute("aria-pressed", String(isDark));
+        if (themeLabelEl) themeLabelEl.textContent = isDark ? "Light theme" : "Dark theme";
+      }
       if (
-        (event.key === "mostar_suites_updated" || event.key === "mostar_reservations_updated") &&
+        (event.key === "nocheviva_suites_updated" || event.key === "nocheviva_reservations_updated") &&
         state.authenticated
       ) {
         loadPortalData().catch((err) => showToast(err.message, true));

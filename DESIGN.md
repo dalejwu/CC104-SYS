@@ -1,48 +1,38 @@
-# DESIGN.md — Mostar City Heritage Hotel System
+# DESIGN.md — Noche Viva · Havana Residences
 
-## Current State (Extracted)
+## Design System Direction
 
-- **Brand World**: Mostar City Heritage Sanctuary (Bosnia and Herzegovina) — riverfront Ottoman & Mediterranean stone architecture overlooking Stari Most and the emerald Neretva River.
+Reading this as: a nocturnal boutique-hotel showcase and staff operations portal for Old Havana travelers and front-desk staff, with a warm lantern-lit, deep-obsidian and rum-amber editorial language, leaning toward Noche Viva hospitality craft.
+
+- **Brand World**: **Noche Viva** (Old Havana & Malecón Quarter, Cuba) — restored 18th-century colonial residences and twilight rooftop suites framed by warm streetlamp amber, weathered coral-terracotta plaster, mahogany louvers, and deep nocturnal obsidian skies.
 - **Core Palette Tokens**:
-  - `--canvas`: `#0b1110` (Deep Obsidian)
-  - `--ink`: `#111411` (Obsidian Ink)
-  - `--paper`: `#fdf1e1` (Warm Heritage Parchment)
-  - `--accent`: `#b89065` (Mostar Limestone / Aged Bronze)
-  - `--emerald`: `#1b3b36` (Neretva River Emerald)
+  - **Guest Front Page & Nocturnal Showcase (`index.html` / `styles.css`)**:
+    - `--canvas`: `#0e090b` (Smoked Havana Obsidian)
+    - `--surface`: `#191114` (Velvet Cacao Card Surface)
+    - `--surface-raised`: `#23171b` (Warm Mahogany Elevation)
+    - `--paper`: `#faf0e4` (Candlelight Parchment)
+    - `--accent`: `#d95c2b` (Burnt Havana Coral / Streetlamp Amber)
+    - `--gold`: `#e0a958` (Aged Rum Brass)
+    - `--stay-green` (Primary Action Ink / Accent): `#6b1d24` (Havana Oxblood Burgundy)
+    - `--stay-paper` (Booking Dialog Surface): `#faf2e9` (Warm Limestone Paper)
+    - `--stay-ink`: `#261417` (Espresso Mahogany Ink)
+  - **Admin Operations Portal & Staff Sign-In (`admin.html` / `login.html` / `admin.css`)**:
+    - Sidebar Rail: Deep Havana Velvet Burgundy (`#1e0e13` canvas, `#2b151c` surface, `#e3a857` aged gold active state, `#fdf3e7` ink)
+    - Workspace Surface: Warm Limestone Desk (`#f3ebe2` canvas, `#fffbf6` surface, `#261518` ink, `#6b1d24` primary button, `#a85527` amber hover/highlight)
 - **Typography**:
-  - Marketing / Story Surface (`index.html`): `"Ogg Medium"` display paired with `Inter, Satoshi, system-ui, sans-serif`.
-  - Admin Operations Surface (`admin.html`): UI Sans (`"Satoshi", "General Sans", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`) paired with Tabular Monospace (`"JetBrains Mono", "SFMono-Regular", Consolas, monospace`) and `font-variant-numeric: tabular-nums`.
+  - Editorial Display (`index.html`, `login.html`, `admin.html` hero/titles): `"Ogg Medium", Georgia, serif`
+  - UI Sans & Body: `Inter, Satoshi, "DM Sans", system-ui, -apple-system, sans-serif`
+  - Tabular Numerals & References: `"JetBrains Mono", "SFMono-Regular", Consolas, monospace` with `font-variant-numeric: tabular-nums`
 
 ---
 
-## Target Redesign & Admin Operations Specification
+## Target Redesign Specification
 
-- **Visitor Mode**: `Operate` (Admin Operations Portal)
+- **Visitor Mode**: `Experience` (Guest Scrollytelling Front Page) · `Operate` (Booking Dialog & Staff Portal)
 - **Taste Dials**:
-  - `DESIGN_VARIANCE`: `4` (Structured, scannable operational hierarchy with asymmetric split panels for arrivals/departures)
-  - `MOTION_INTENSITY`: `4` (Fast 180ms cubic-bezier `(0.25, 1, 0.5, 1)` state transitions, tactile `scale(0.97)` active press, zero decorative motion)
-  - `VISUAL_DENSITY`: `7` (High-density operational datagrids, 4-card KPI strip, and compact suite rate controls)
-
-### Color & Surface Tokens (`admin.css`)
-
-| Token | Value | Role |
-| :--- | :--- | :--- |
-| `--canvas` | `#0b1110` | Primary application background (deep obsidian) |
-| `--surface` | `#111917` | Primary card and datagrid container surface |
-| `--surface-raised` | `#16221f` | Sidebar, sticky topbar, drawer, and modal surface |
-| `--surface-hover` | `#1c2b27` | Interactive row and control hover background |
-| `--emerald` | `#1b3b36` | Heritage emerald accent fill and active nav surface |
-| `--ink` | `#111411` | Dark contrast text on bronze primary buttons |
-| `--paper` | `#fdf1e1` | Primary foreground text (16.4:1 contrast on `--canvas`) |
-| `--muted` | `#b8afa2` | Secondary body & label text (8.2:1 contrast on `--surface`) |
-| `--subtle` | `#8f8679` | Tertiary metadata & table column headers (4.9:1 contrast) |
-| `--accent` | `#b89065` | Primary stone/bronze interactive accent |
-| `--accent-hover` | `#cca477` | Hover state for stone/bronze interactive elements |
-| `--border` | `rgba(253, 241, 225, 0.11)` | Crisp 1px structural hairline border |
-| `--border-strong` | `rgba(184, 144, 101, 0.34)` | Highlighted focus/active border token |
-
-### Geometry & Elevation Rules
-
-- **Outer Containers / Cards / Modals**: `border-radius: 12px`, `1px solid var(--border)`, single-source elevation (no ghost shadows on static cards).
-- **Interactive Controls (Buttons, Inputs, Selects, Status Tags)**: `border-radius: 6px`, `min-height: 44px`, `font-size: 1rem` (`16px` mobile floor).
-- **Tabular Data**: `font-variant-numeric: tabular-nums` enforced on all currency figures, percentages, dates, reference codes, and timestamps.
+  - Guest Front Page: `DESIGN_VARIANCE: 6`, `MOTION_INTENSITY: 5`, `VISUAL_DENSITY: 4`
+  - Booking Dialog & Admin Portal: `DESIGN_VARIANCE: 4`, `MOTION_INTENSITY: 3`, `VISUAL_DENSITY: 7`
+- **Geometry & Accessibility Floor**:
+  - Control radii `6px` vs outer container radii `14px–18px`
+  - WCAG AA contrast across dark nocturnal surfaces and warm parchment booking/admin surfaces
+  - Minimum `44×44px` interactive targets on mobile, `≥16px` inputs, and full `prefers-reduced-motion` support
