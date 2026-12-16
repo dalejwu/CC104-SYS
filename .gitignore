@@ -8,10 +8,9 @@ Thumbs.db
 *.log
 
 # Local AGY skills, instructions, and workflow artifacts
-/.agents/*
-!/.agents/rules/
-!/.agents/agents/
+/.agents/
 /AGENTS.md
+/skills-lock.json
 /.harness/
 /.agent_worktrees/
 
@@ -132,6 +131,7 @@ temp/
 targets/
 strix_runs/
 *.sql
+!database.sql
 *.sqlite
 *.db
 sec_test_cookies*.txt
